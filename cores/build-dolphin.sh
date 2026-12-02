@@ -10,7 +10,7 @@
 set -euo pipefail
 
 DOLPHIN_REPO=https://github.com/libretro/dolphin.git
-DOLPHIN_COMMIT=0863ee3700978e826b0d95b72d4742e537a7325b  # 2026-11-11
+DOLPHIN_COMMIT=09b3ef04d08adc0b57ddc8a52e6366f95cf9de06  # 2026-11-30
 NDK_URL=https://dl.google.com/android/repository/android-ndk-r29-linux.zip
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
