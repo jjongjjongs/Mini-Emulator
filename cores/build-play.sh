@@ -7,7 +7,7 @@
 set -euo pipefail
 
 PLAY_REPO=https://github.com/jpd002/Play-.git
-PLAY_COMMIT=1f27232772e484bfb79364b751b84f41f4c87481  # 0.77 + 17 (2026-10-24)
+PLAY_COMMIT=c15873b58aeaa6ae6dd0e2886b6d4804afa9c76d  # 0.77 + 20 (2026-12-04)
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"

@@ -635,6 +635,16 @@ code{background:rgba(127,127,127,.15);padding:1px 6px;border-radius:5px;font-siz
 <li>PS1 · PS2 · N64 등은 기기 간 통신 기능이 원래 없어서 이 줄이 없습니다.</li>
 </ul>
 <figure><img src="img/wifi.jpg" alt="와이파이 멀티 시안"><figcaption>와이파이 멀티 흐름: 설정 줄 → 역할 → 방장 찾기. (시안의 게임 화면 상태 배지는 넣지 않았습니다.)</figcaption></figure>
+<h3>엔진 업데이트: 아케이드 · PS1 · 슈퍼패미컴 · PS2 (0.0.439)</h3>
+<ul>
+<li><b>FBNeo</b>(아케이드 · 네오지오) 2026-12-07판: 61개 변경. 코나미 GX · 남코 System 22 드라이버(시험 단계) 추가, 게임 입력 이름 정리, Prop Cycle 페달을 아날로그로.</li>
+<li><b>MAME 2003-Plus</b>(아케이드) 2026-12-07판: 세가 Y-Board 게임(Galaxy Force 2 · G-LOC · Power Drift · Rail Chase · Strike Fighter, 21세트) 추가, 리셋할 때 상태 저장 모듈을 정리하도록 수정.</li>
+<li>아케이드 ZIP을 알아보는 <b>롬 목록</b>과 게임 이름 목록을 새 판에 맞춰 다시 만들었습니다 (FBNeo 171개 · MAME 2003-Plus 21개 세트 늘어남).</li>
+<li><b>PCSX ReARMed</b>(PS1) 2026-12-07판: CD 탐색이 멈춰 버리던 것 수정, 메모리 맨 앞 블록이 빠른 저장에서 빠지던 것 수정.</li>
+<li><b>Snes9x</b>(슈퍼패미컴) 2026-12-06판: 오버클럭을 켜고 끌 때 FastROM 속도가 바로 반영되지 않던 것 수정.</li>
+<li><b>Play!</b>(PS2) 2026-12-04판: 게임 실행 파일(ELF) 읽기의 범위 검사 수정, CSO · ISZ 이미지를 읽다 메모리가 망가질 수 있던 것 막음. 이 앱의 Play! 고침 4개는 그대로 들어갑니다.</li>
+<li>아직 실제 기기에서 확인하지 않았습니다.</li>
+</ul>
 <h3>엔진 업데이트: PS3 (ARMSX3 1.7.6) (0.0.438)</h3>
 <ul>
 <li><b>PS3 엔진을 ARMSX3 1.7.4에서 1.7.6(2026-12-03 정식판)으로</b> 올렸습니다. 38개 변경: 그래픽(RSX)이 명령을 기다리다 멈추던 경우 세 가지 수정, Vulkan 깊이(z16) 텍스처 판별이 거꾸로였던 것 수정, LEGO Batman 2용 설정 추가, 게임 패치의 메모리 보호 처리 수정. 엔진을 ThinLTO · PGO 최적화로 빌드하기 시작했습니다.</li>

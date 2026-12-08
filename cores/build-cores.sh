@@ -7,9 +7,9 @@
 set -euo pipefail
 
 FBNEO_REPO=https://github.com/libretro/FBNeo.git
-FBNEO_COMMIT=20acf9f515c7e3f6efa48c10b5dd5b180db709af  # 2026-11-30
+FBNEO_COMMIT=a576472c7dac3c7f4dde76a5f435cbbefb63af2c  # 2026-12-07
 MAME2003P_REPO=https://github.com/libretro/mame2003-plus-libretro.git
-MAME2003P_COMMIT=86b12a842ebc229e4ba8cbe3afa363f9eea5d607  # 2026-11-30
+MAME2003P_COMMIT=bc286cbdcb538939c4d9fd1d0b690870c4217a0c  # 2026-12-07
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"

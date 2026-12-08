@@ -7,7 +7,7 @@
 set -euo pipefail
 
 PCSX_REPO=https://github.com/libretro/pcsx_rearmed.git
-PCSX_COMMIT=921faa093e588c892d702b96419af2196f3d08dc  # 2026-12-01
+PCSX_COMMIT=739260736b4d6ab22921ffd2391762476199c434  # 2026-12-07
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
