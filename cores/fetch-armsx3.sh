@@ -6,7 +6,9 @@
 #   libarmsx3-core.so  the engine (dlopen()ed by the glue below)
 #   libarmsx3-jni.so   its JNI glue, bound to com.armsx3.core.ARMSX3 (app/src/main/java/com/armsx3/core)
 #   assets/Icons       pictures the engine's save-data list and dialogs draw with
-# The source for this exact build is tag 1.7.4.
+# The source for this exact build is tag 1.7.6.
+# (0.0.438: from 1.7.4 to 1.7.6; one function more, setVerticalStretch, in the glue and the
+# core; the rest and the Java callbacks are the same.)
 # (0.0.435: from 1.7.2 to 1.7.4; one function more again, getPresentedFrames, in the glue and
 # the core; the rest and the Java callbacks are the same.)
 # (0.0.433: from 1.7.1 to 1.7.2; the JNI glue adds one function, zeroFgUnavailable, and the
@@ -18,9 +20,9 @@
 # Usage: GH_TOKEN=... ./cores/fetch-armsx3.sh
 set -euo pipefail
 
-TAG=1.7.4
-APK=ARMSX3-1.7.4-a11-armv8.2-sdk30.apk
-SHA256=4bf2f5b5d4a775b7eeeb58f1255d01784ee9b68bc94d1f4e747ffc7c10808dc6
+TAG=1.7.6
+APK=ARMSX3-1.7.6-a11-armv8.2-sdk30.apk
+SHA256=f5a414ae5658cb34cd76988d65a684647369126072f449a9d26593e519d18856
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
