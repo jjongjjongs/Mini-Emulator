@@ -39,6 +39,9 @@ import java.util.zip.ZipOutputStream;
 // (base64 of gzip: u32 count, then count × {u32 offset, u32 length, bytes}, little endian).
 // The app does what the .bat does: checks every chip, rewrites the changed ones inside the ZIP
 // and checks the result. The ZIP before the first patch is kept to go back to.
+// (0.0.441) A patched chip no longer matches its CRC, and engines then find it by name only.
+// MAME 2003-Plus names twcup98's chips epr20819.24 / mpr20821.12…, newer sets .13 / .2…, so a
+// changed chip is also stored under every other name the patch lists for it.
 final class ChipPatch {
     static final int UPDATE = 0;    // a known source version: will be patched
     static final int APPLIED = 1;   // already the patched version
@@ -73,6 +76,8 @@ final class ChipPatch {
     static final class Line {
         Chip chip;
         String entry;      // its name in the ZIP
+        final List<String> entries = new ArrayList<>();   // every entry holding it (same CRC)
+        final List<String> aliases = new ArrayList<>();   // names the patch lists that the ZIP lacks
         int state;
         String before;     // SHA-256 now
         String after;      // SHA-256 once patched
@@ -89,7 +94,14 @@ final class ChipPatch {
         }
 
         boolean canApply() {
-            return count(UPDATE) > 0 && count(UPDATE) + count(APPLIED) == lines.size();
+            return (count(UPDATE) > 0 || missingAliases() > 0) && count(UPDATE) + count(APPLIED) == lines.size();
+        }
+
+        // Names to add for chips that already changed (a ZIP patched by 0.0.440).
+        int missingAliases() {
+            int n = 0;
+            for (Line l : lines) if (l.state == UPDATE || l.state == APPLIED) n += l.aliases.size();
+            return n;
         }
     }
 
@@ -154,13 +166,24 @@ final class ChipPatch {
                 Line line = new Line();
                 line.chip = chip;
                 plan.lines.add(line);
-                ZipEntry entry = find(zf, chip);
-                if (entry == null) {
+                List<ZipEntry> found = find(zf, chip);
+                if (found == null) {
                     line.entry = chip.names.get(0);
                     line.state = MISSING;
                     continue;
                 }
+                ZipEntry entry = found.get(0);
                 line.entry = entry.getName();
+                Set<String> present = new HashSet<>();
+                for (ZipEntry f : found) {
+                    line.entries.add(f.getName());
+                    present.add(base(f.getName()));
+                }
+                String n0 = line.entry.replace('\\', '/');
+                String folder = line.entry.substring(0, n0.lastIndexOf('/') + 1);
+                for (String name : chip.names) {
+                    if (present.add(base(name))) line.aliases.add(folder + base(name));
+                }
                 byte[] bytes = read(zf, entry, chip.length);
                 if (bytes == null) {
                     line.state = BAD_SIZE;
@@ -181,18 +204,22 @@ final class ChipPatch {
         return plan;
     }
 
-    // Exactly one entry named as the chip (the folder in the ZIP doesn't matter).
-    private static ZipEntry find(ZipFile zf, Chip chip) {
+    // The entries named as the chip (the folder in the ZIP doesn't matter): one, or several
+    // copies under its other names with the same CRC and size. Null when none or they differ.
+    private static List<ZipEntry> find(ZipFile zf, Chip chip) {
         Set<String> wanted = new HashSet<>();
         for (String n : chip.names) wanted.add(base(n));
-        ZipEntry found = null;
+        List<ZipEntry> found = new ArrayList<>();
         for (Enumeration<? extends ZipEntry> e = zf.entries(); e.hasMoreElements(); ) {
             ZipEntry entry = e.nextElement();
             if (entry.isDirectory() || !wanted.contains(base(entry.getName()))) continue;
-            if (found != null) return null;
-            found = entry;
+            if (!found.isEmpty()) {
+                ZipEntry first = found.get(0);
+                if (first.getCrc() == -1 || first.getCrc() != entry.getCrc() || first.getSize() != entry.getSize()) return null;
+            }
+            found.add(entry);
         }
-        return found;
+        return found.isEmpty() ? null : found;
     }
 
     private static String base(String name) {
@@ -254,24 +281,30 @@ final class ChipPatch {
     static final class Result {
         final Map<Long, Long> crcs = new HashMap<>();   // a changed chip's CRC32: before → after
         int changed;
+        int aliases;    // chips stored under another name too
     }
 
     // Writes the patched ZIP to out (every other entry as it was) and checks it.
     static Result write(File zip, Plan plan, File out) throws IOException {
         Map<String, byte[]> patched = new HashMap<>();
+        Map<String, byte[]> added = new java.util.LinkedHashMap<>();
         Result result = new Result();
         try (ZipFile zf = new ZipFile(zip)) {
             for (Line line : plan.lines) {
-                if (line.state != UPDATE) continue;
+                if (line.state != UPDATE && (line.state != APPLIED || line.aliases.isEmpty())) continue;
                 ZipEntry entry = zf.getEntry(line.entry);
                 byte[] bytes = entry == null ? null : read(zf, entry, line.chip.length);
                 if (bytes == null || !sha256(bytes).equals(line.before)) throw new IOException(line.entry + "이(가) 확인한 뒤에 바뀌었어요.");
-                long before = crc(bytes);
-                applyDelta(bytes, line.chip.updates.get(line.before).delta);
-                if (!sha256(bytes).equals(line.after)) throw new IOException("고친 칩을 확인하지 못했어요: " + line.entry);
-                result.crcs.put(before, crc(bytes));
-                patched.put(line.entry, bytes);
-                result.changed++;
+                if (line.state == UPDATE) {
+                    long before = crc(bytes);
+                    applyDelta(bytes, line.chip.updates.get(line.before).delta);
+                    if (!sha256(bytes).equals(line.after)) throw new IOException("고친 칩을 확인하지 못했어요: " + line.entry);
+                    result.crcs.put(before, crc(bytes));
+                    for (String name : line.entries) patched.put(name, bytes);
+                    result.changed++;
+                }
+                for (String alias : line.aliases) added.put(alias, bytes);
+                result.aliases += line.aliases.size();
             }
             byte[] buffer = new byte[1 << 16];
             try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(out))) {
@@ -290,11 +323,16 @@ final class ChipPatch {
                     }
                     zos.closeEntry();
                 }
+                for (Map.Entry<String, byte[]> a : added.entrySet()) {
+                    zos.putNextEntry(new ZipEntry(a.getKey()));
+                    zos.write(a.getValue());
+                    zos.closeEntry();
+                }
             }
         }
         Plan again = check(out, plan.manifest);
         for (Line line : again.lines) {
-            if (line.state != APPLIED) throw new IOException("완성된 ZIP을 확인하지 못했어요: " + line.entry);
+            if (line.state != APPLIED || !line.aliases.isEmpty()) throw new IOException("완성된 ZIP을 확인하지 못했어요: " + line.entry);
         }
         return result;
     }

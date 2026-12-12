@@ -24567,7 +24567,7 @@ public final class MainActivity extends Activity {
                     fg = Color.rgb(6, 95, 70);
                     break;
                 case ChipPatch.APPLIED:
-                    state = "이미 적용됨 · 그대로";
+                    state = l.aliases.isEmpty() ? "이미 적용됨 · 그대로" : "적용됨 · 이름 " + l.aliases.size() + "개 보충";
                     bg = Color.rgb(243, 244, 246);
                     fg = Color.rgb(107, 114, 128);
                     break;
@@ -24600,10 +24600,13 @@ public final class MainActivity extends Activity {
             panel.addView(row, params);
         }
         boolean can = plan.canApply();
-        boolean already = plan.count(ChipPatch.APPLIED) == plan.lines.size();
+        boolean already = plan.count(ChipPatch.APPLIED) == plan.lines.size() && plan.missingAliases() == 0;
+        boolean repairOnly = can && plan.count(ChipPatch.UPDATE) == 0;
         String noteText = already ? "이 패치는 이미 다 적용되어 있어요. 고칠 칩이 없어요."
                 : !can ? "✗ 표시된 칩이 있어서 아무것도 고치지 않았어요. 이 패치가 아는 판의 롬인지 확인해 주세요."
-                : "고친 칩을 " + game.getName() + " 안에 바로 써요(엔진이 이 이름으로 찾아서). "
+                : repairOnly ? "칩은 이미 고쳐져 있지만, 엔진이 찾는 다른 이름의 파일이 없어서 게임이 안 켜질 수 있어요(\"Required files are missing\"). "
+                + "고친 칩을 패치가 알려 주는 다른 이름으로도 " + game.getName() + " 안에 넣어요."
+                : "고친 칩을 " + game.getName() + " 안에 바로 써요. 고친 칩은 CRC가 달라져서 엔진이 이름으로만 찾기 때문에, 패치가 알려 주는 다른 이름(예: .13 ↔ .24)으로도 함께 넣어요. "
                 + (chipPatchBackup(game).isFile() ? "처음 패치하기 전 zip이 백업되어 있어서" : "고치기 전 zip은 앱 안에 백업해 두고,")
                 + " 언제든 원본으로 되돌릴 수 있어요. 롬이 달라지므로 이 게임은 다음에 처음부터 켜져요.";
         TextView note = dosPatchText(noteText, 12f, can ? Color.rgb(30, 64, 175) : Color.rgb(146, 64, 14), false);
@@ -24621,7 +24624,7 @@ public final class MainActivity extends Activity {
         buttons.addView(cancel, new LinearLayout.LayoutParams(0, dp(48), 1f));
         if (can) {
             TextView apply = new TextView(this);
-            apply.setText("적용");
+            apply.setText(repairOnly ? "이름 보충" : "적용");
             apply.setGravity(android.view.Gravity.CENTER);
             apply.setTextSize(15f);
             apply.setTypeface(Typeface.DEFAULT_BOLD);
@@ -24684,9 +24687,13 @@ public final class MainActivity extends Activity {
                 for (String[] r : chipPatchRecords(game)) {
                     records.put(new org.json.JSONObject().put("title", r[0]).put("chips", Integer.parseInt(r[1])).put("time", Long.parseLong(r[2])));
                 }
-                records.put(new org.json.JSONObject().put("title", plan.manifest.title()).put("chips", result.changed).put("time", System.currentTimeMillis()));
+                if (result.changed > 0) {
+                    records.put(new org.json.JSONObject().put("title", plan.manifest.title()).put("chips", result.changed).put("time", System.currentTimeMillis()));
+                }
                 romPrefs().edit().putString("chippatch:" + game.getName(), records.toString()).putString("chipcrc:" + game.getName(), crc.toString()).commit();
-                settingsPrefs().edit().putBoolean("fresh_start:" + saveBaseNameFor(game), true).commit();
+                if (result.changed > 0) {
+                    settingsPrefs().edit().putBoolean("fresh_start:" + saveBaseNameFor(game), true).commit();
+                }
             } catch (IOException | org.json.JSONException | RuntimeException e) {
                 error = e.getMessage();
             } finally {
@@ -24699,7 +24706,7 @@ public final class MainActivity extends Activity {
                 if (why != null) {
                     showError("칩 패치를 적용하지 못했어요: " + why + "\n게임 zip은 그대로예요.");
                 } else {
-                    Toast.makeText(this, plan.manifest.title() + " 적용 완료", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, plan.manifest.title() + (plan.count(ChipPatch.UPDATE) == 0 ? " · 이름 보충 완료" : " 적용 완료"), Toast.LENGTH_LONG).show();
                 }
                 refreshLibrary();
             });
