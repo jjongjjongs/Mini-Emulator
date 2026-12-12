@@ -635,6 +635,13 @@ code{background:rgba(127,127,127,.15);padding:1px 6px;border-radius:5px;font-siz
 <li>PS1 · PS2 · N64 등은 기기 간 통신 기능이 원래 없어서 이 줄이 없습니다.</li>
 </ul>
 <figure><img src="img/wifi.jpg" alt="와이파이 멀티 시안"><figcaption>와이파이 멀티 흐름: 설정 줄 → 역할 → 방장 찾기. (시안의 게임 화면 상태 배지는 넣지 않았습니다.)</figcaption></figure>
+<h3>엔진 업데이트: 새턴 · GBA · GC/Wii (0.0.444)</h3>
+<ul>
+<li><b>Beetle Saturn</b>(새턴 정확 엔진) 2026-12-08판: SH-2 JIT가 컴파일한 블록 안에서 바로 이어 가고 블록 표를 4방향 연관으로 바꾸는 등 속도 개선 7개, JIT가 지연 슬롯의 MOV.B 명령을 빠뜨리던 버그 수정.</li>
+<li><b>mGBA</b>(GBA · GB · GBC) 2026-12-08판: GBA 소리 FIFO로 가는 DMA의 주소 증가 폭을 32비트로 맞춰 고침.</li>
+<li><b>Dolphin</b>(게임큐브 · Wii) 2026-12-09판: 게임별 설정이 EFB 접근 · EFB를 텍스처로 · VI 건너뛰기를 바꾸지 못하게 하는 엔진 옵션이 생겼습니다(기본은 꺼짐이라 동작은 그대로이고, 이 앱 메뉴에는 넣지 않았습니다). 이 앱이 Dolphin에 넣는 고침 7개는 새 판에도 그대로 들어갑니다.</li>
+<li>아직 실제 기기에서 확인하지 않았습니다.</li>
+</ul>
 <h3>엔진 업데이트: 아케이드 (FBNeo · MAME 2003-Plus) (0.0.443)</h3>
 <ul>
 <li><b>FBNeo</b>(아케이드 · 네오지오) 2026-12-11판: 12월 7일판 뒤 52개 변경. Darkstalkers Chronicle EX 추가, Street Fighter Alpha 3 Upper(RC5) · MAX(RC2) 갱신, 남코 System 22 속도 · 확대 개선, 네오지오 HLE 확대(zoom) 롬 수정, 세가 System 32 우선순위 · 불투명 타일 수정, 건 게임이 듀얼 스틱 게임으로 잘못 잡히던 것 수정.</li>

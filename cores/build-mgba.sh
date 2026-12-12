@@ -8,7 +8,7 @@
 set -euo pipefail
 
 MGBA_REPO=https://github.com/libretro/mgba.git
-MGBA_COMMIT=7a12d6d4b9acb14c0ae62c9166b6a2f3d08007f6  # 0.11-dev, 2026-09-16
+MGBA_COMMIT=0756cfb071bf1031b60777cfa02efa360a015c32  # 0.11-dev, 2026-12-08
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
