@@ -22,7 +22,11 @@ WORK="${WORK:-$HERE/build/wfcfriends}"
 PATCHER_REPO="https://github.com/WiiLink24/wfc-patcher-wii"
 PATCHER_COMMIT="0d9d7a697d7fb299ecc629f2c5da071d116369f2"
 SERVER_REPO="https://github.com/WiiLink24/wfc-server"
-SERVER_COMMIT="f0825bf89a28de560de99006802e065e17b9e038"
+# (0.0.445) The server moved to 2026-12-08 (crash and bounds fixes in GPCM, QR2, NATNEG, NAS).
+# The patcher stays at payload-0.3.1: from payload-1.0.x the payload reports major version 1,
+# which this server's MinimumPayloadVersions (major 0) turns away, so our room would refuse its
+# own phones.
+SERVER_COMMIT="dd1493a321e4a1ac30cb71dd606b672e741d0328"
 DOMAIN="mini.wfc"
 ASSETS="$REPO_ROOT/app/src/main/assets"
 JNI="$REPO_ROOT/app/src/main/jniLibs/arm64-v8a"
