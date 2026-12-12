@@ -273,6 +273,37 @@ final class PatchArchive {
         return out;
     }
 
+    // (0.0.446) Every file of a 7z / RAR as a zip, for the Xbox 파일 바꾸기 패치 that reads a zip
+    // (e.g. [X360] …_KOR.7z holding Default.xex and PecanGame/CookedXenon/…).
+    static void toZip(List<File> parts, File dir, File outZip) throws IOException {
+        List<String> names = new ArrayList<>();
+        List<File> outs = new ArrayList<>();
+        for (Listed l : list(parts)) {
+            if (l.encrypted) throw new IOException("암호가 걸린 압축 파일이라서 풀 수 없어요.");
+            names.add(l.name);
+            outs.add(target(dir, "f" + names.size()));
+        }
+        if (names.isEmpty()) throw new IOException("압축 파일 안에 파일이 없어요.");
+        try {
+            extract(parts, names, outs, null);
+            byte[] buffer = new byte[1 << 16];
+            try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(outZip))) {
+                for (int i = 0; i < names.size(); i++) {
+                    zos.putNextEntry(new ZipEntry(names.get(i).replace('\\', '/')));
+                    try (InputStream in = new java.io.FileInputStream(outs.get(i))) {
+                        for (int n; (n = in.read(buffer)) > 0; ) zos.write(buffer, 0, n);
+                    }
+                    zos.closeEntry();
+                }
+            }
+        } finally {
+            for (File f : outs) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+    }
+
     // Takes the named entries out to the given files.
     static void extract(File archive, List<String> names, List<File> outs, RarReader.Progress progress) throws IOException {
         extract(java.util.Collections.singletonList(archive), names, outs, progress);

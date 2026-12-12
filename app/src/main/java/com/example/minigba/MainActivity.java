@@ -12544,11 +12544,22 @@ public final class MainActivity extends Activity {
         new Thread(() -> {
             String error = null;
             List<PatchArchive.Item> items = null;
+            File replaceZip = null;
             File dir = new File(getCacheDir(), "patch_archive_" + System.currentTimeMillis());
             try {
                 deleteRecursively(dir);
                 items = PatchArchive.open(in.parts, dir);
                 recommendArchivePatches(game, items);
+                boolean anyPatch = false;
+                for (PatchArchive.Item item : items) {
+                    anyPatch |= item.type == PatchArchive.PATCH;
+                }
+                // (0.0.446) a 7z / RAR of the disc's own files: the 파일 바꾸기 패치 reads it as a zip
+                if (!anyPatch && (MODE_X360.equals(modeForFile(game)) || MODE_XBOX.equals(modeForFile(game)))
+                        && !archiveName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+                    replaceZip = new File(getCacheDir(), "xdvdfs_from_archive.zip");
+                    PatchArchive.toZip(in.parts, new File(dir, "all"), replaceZip);
+                }
             } catch (IOException e) {
                 error = e.getMessage();
             } catch (OutOfMemoryError e) {
@@ -12558,14 +12569,21 @@ public final class MainActivity extends Activity {
             }
             final String why = error;
             final List<PatchArchive.Item> list = items;
+            final File converted = replaceZip;
             runOnUiThread(() -> {
                 progress.dismiss();
                 if (isFinishing() || isDestroyed()) {
+                    if (converted != null) converted.delete();
                     return;
                 }
                 if (why != null) {
+                    if (converted != null) converted.delete();
                     this.prepError = why;
                     renderPatchPrep();
+                    return;
+                }
+                if (converted != null) {
+                    openXdvdfsPatch(game, null, archiveName, converted);  // (0.0.446) 7z / RAR 파일 바꾸기 패치
                     return;
                 }
                 boolean anyPatch = false;
@@ -12578,7 +12596,7 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 if (!anyPatch && (MODE_X360.equals(modeForFile(game)) || MODE_XBOX.equals(modeForFile(game))) && archiveName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
-                    openXdvdfsPatch(game, uris.get(0), archiveName);  // (0.0.414) 파일 바꾸기 패치
+                    openXdvdfsPatch(game, uris.get(0), archiveName, null);  // (0.0.414) 파일 바꾸기 패치
                     return;
                 }
                 if (!anyPatch) {
@@ -12804,7 +12822,7 @@ public final class MainActivity extends Activity {
 
     // ---- Xbox 파일 바꾸기 패치: a zip of the disc's own files (media/…, default.xex)
     // makes a copy of the image with them replaced (Xdvdfs). ----
-    private void openXdvdfsPatch(final File game, final Uri uri, final String zipName) {
+    private void openXdvdfsPatch(final File game, final Uri uri, final String zipName, final File ready) {
         if (this.prepDialog != null && this.prepDialog.isShowing()) {
             this.prepDialog.dismiss();
         }
@@ -12818,7 +12836,13 @@ public final class MainActivity extends Activity {
             Xdvdfs disc = null;
             Xdvdfs.Plan plan = null;
             try {
-                copyUriToFile(uri, zipFile);
+                if (ready != null) {
+                    // already a zip in the cache (made from a 7z / RAR)
+                    zipFile.delete();
+                    if (!ready.renameTo(zipFile)) throw new IOException("압축을 푼 파일을 옮기지 못했어요.");
+                } else {
+                    copyUriToFile(uri, zipFile);
+                }
                 disc = Xdvdfs.read(game);
                 try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(zipFile)) {
                     plan = Xdvdfs.plan(disc, zip);
