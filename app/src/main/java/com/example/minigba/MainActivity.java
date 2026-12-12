@@ -3455,6 +3455,8 @@ public final class MainActivity extends Activity {
             onVitaFirmwarePicked(intent);
         } else if (i == REQUEST_ARC_PATCH) {
             onArcadePatchPicked(intent);
+        } else if (i == REQUEST_CHIP_PATCH) {
+            onChipPatchPicked(intent);
         } else if (i == REQUEST_VITA_LICENSE) {
             onVitaLicensePicked(intent);
         } else if (i == REQUEST_X360_PATCH) {
@@ -5702,7 +5704,7 @@ public final class MainActivity extends Activity {
         result.file = file;
         File dir = file.getParentFile();
         String preferred = coreFor(file);
-        int[] crcs = RomsetIndex.zipCrcs(file);
+        int[] crcs = romsetCrcs(file);
         RomsetIndex.Match best = null;
         List<String> order = new ArrayList<>();
         order.add(preferred);
@@ -5759,9 +5761,14 @@ public final class MainActivity extends Activity {
             return false;
         }
         Covers.move(this, from, to);
+        File chipBackup = chipPatchBackup(from);
+        if (chipBackup.isFile()) {
+            //noinspection ResultOfMethodCallIgnored
+            chipBackup.renameTo(chipPatchBackup(to));
+        }
         SharedPreferences prefs = romPrefs();
         SharedPreferences.Editor editor = prefs.edit();
-        String[] prefixes = {"title:", "save:", "favorite:", "recent:", "core:"};
+        String[] prefixes = {"title:", "save:", "favorite:", "recent:", "core:", "chippatch:", "chipcrc:"};
         for (String prefix : prefixes) {
             Object value = prefs.getAll().get(prefix + from.getName());
             editor.remove(prefix + from.getName());
@@ -5816,7 +5823,7 @@ public final class MainActivity extends Activity {
         if (!RomsetIndex.isAvailable(this)) {
             return isReadableZip(file) ? new RomCheck(true, "ZIP 읽기 가능") : new RomCheck(false, "ZIP 읽기 실패");
         }
-        int[] crcs = RomsetIndex.zipCrcs(file);
+        int[] crcs = romsetCrcs(file);
         if (crcs.length == 0) {
             return new RomCheck(false, "ZIP 읽기 실패");
         }
@@ -6153,6 +6160,9 @@ public final class MainActivity extends Activity {
                 int now = settingsPrefs().getInt("disc:" + saveBaseNameFor(file), 0);
                 sb.append("  |  디스크 ").append(discs.size()).append("장 묶음 · 지금 Disc ").append(Math.min(now, discs.size() - 1) + 1);
             }
+        }
+        if (isArcadeMode(modeForFile(file)) && !chipPatchRecords(file).isEmpty()) {
+            sb.append("  |  칩 패치: ").append(chipPatchTitles(file));
         }
         if ("fbneo".equals(coreFor(file)) && arcadePatchDir(file).isDirectory()) {
             sb.append("  |  한글패치 ").append(sharedSettings(this).getBoolean("arcips:" + file.getName(), true) ? "켜짐" : "꺼짐");
@@ -6954,6 +6964,19 @@ public final class MainActivity extends Activity {
                             pickArcadePatch(file);
                         }
                     }), arcParams);
+        }
+        if (isArcadeMode(modeForFile(file)) && file.getName().toLowerCase(Locale.ROOT).endsWith(".zip")) {
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-1, dp(52));
+            chipParams.setMargins(0, dp(8), 0, 0);
+            boolean patched = !chipPatchRecords(file).isEmpty();
+            panel.addView(createMenuActionRow(dialog, RoundIconView.PATCH, Color.rgb(124, 58, 237),
+                    patched ? "칩 패치 · 더 적용 · 되돌리기" : "칩 패치 적용 (.bat)", () -> {
+                        if (patched) {
+                            showChipPatchManage(file);
+                        } else {
+                            pickChipPatch(file);
+                        }
+                    }), chipParams);
         }
         if (MODE_PS3.equals(modeForFile(file))) {
             addPs3GameRows(panel, dialog, file);
@@ -21754,6 +21777,9 @@ public final class MainActivity extends Activity {
 
     // Deletes a game's file, and for a .cue sheet the tracks no other sheet uses.
     private boolean deleteRomFiles(File file) {
+        if (file.getName().toLowerCase(Locale.ROOT).endsWith(".zip") && isArcadeMode(modeForFile(file))) {
+            forgetChipPatch(file);
+        }
         if (file.isDirectory() && Ps3Disc.isGameFolder(file)) {
             Ps3Disc.deleteTree(file);
             return !file.exists();
@@ -24388,6 +24414,354 @@ public final class MainActivity extends Activity {
             window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(400)), -2);
         }
         dialog.show();
+    }
+
+    // ---- 칩 패치 (.bat 패치 프로그램, 0.0.440): ChipPatch reads the patch data in a Windows patch
+    // .bat (테크모98 한글패치 …), checks every chip and rewrites the changed ones inside the game's
+    // ZIP (the engine finds the game by that name). The ZIP before the first patch is kept in
+    // files/chip_patch_backup to go back to. romPrefs "chippatch:<zip>" lists the patches put in,
+    // "chipcrc:<zip>" maps each patched chip's CRC to the original's for the romset lookup. ----
+    private static final int REQUEST_CHIP_PATCH = 1394;
+    private static final String PREF_PENDING_CHIP_PATCH = "pending_chip_patch";
+
+    private File chipPatchBackup(File game) {
+        return new File(new File(getFilesDir(), "chip_patch_backup"), game.getName());
+    }
+
+    private List<String[]> chipPatchRecords(File game) {
+        List<String[]> out = new ArrayList<>();
+        String raw = romPrefs().getString("chippatch:" + game.getName(), null);
+        if (raw == null) return out;
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(raw);
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.getJSONObject(i);
+                out.add(new String[]{o.optString("title"), String.valueOf(o.optInt("chips")), String.valueOf(o.optLong("time"))});
+            }
+        } catch (org.json.JSONException ignored) {
+        }
+        return out;
+    }
+
+    private String chipPatchTitles(File game) {
+        StringBuilder sb = new StringBuilder();
+        for (String[] r : chipPatchRecords(game)) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(r[0]);
+        }
+        return sb.toString();
+    }
+
+    // The ZIP's CRCs as the romset list knows them: a patched chip counts as its original.
+    private int[] romsetCrcs(File file) {
+        int[] crcs = RomsetIndex.zipCrcs(file);
+        String raw = romPrefs().getString("chipcrc:" + file.getName(), null);
+        if (raw == null || raw.isEmpty() || crcs.length == 0) return crcs;
+        Map<Long, Long> map = chipCrcMap(raw);
+        for (int i = 0; i < crcs.length; i++) {
+            Long orig = map.get(crcs[i] & 0xFFFFFFFFL);
+            if (orig != null) crcs[i] = (int) (long) orig;
+        }
+        Arrays.sort(crcs);
+        return crcs;
+    }
+
+    private static Map<Long, Long> chipCrcMap(String raw) {
+        Map<Long, Long> map = new HashMap<>();
+        for (String pair : raw.split(",")) {
+            int colon = pair.indexOf(':');
+            if (colon <= 0) continue;
+            try {
+                map.put(Long.parseLong(pair.substring(0, colon), 16), Long.parseLong(pair.substring(colon + 1), 16));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return map;
+    }
+
+    private void forgetChipPatch(File game) {
+        //noinspection ResultOfMethodCallIgnored
+        chipPatchBackup(game).delete();
+        romPrefs().edit().remove("chippatch:" + game.getName()).remove("chipcrc:" + game.getName()).apply();
+    }
+
+    private void pickChipPatch(File game) {
+        settingsPrefs().edit().putString(PREF_PENDING_CHIP_PATCH, game.getAbsolutePath()).apply();
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        try {
+            startActivityForResult(intent, REQUEST_CHIP_PATCH);
+        } catch (Exception e) {
+            showError("파일을 고르는 화면을 열 수 없어요.");
+        }
+    }
+
+    private void onChipPatchPicked(Intent data) {
+        String path = settingsPrefs().getString(PREF_PENDING_CHIP_PATCH, null);
+        settingsPrefs().edit().remove(PREF_PENDING_CHIP_PATCH).apply();
+        if (data == null || data.getData() == null || path == null || !new File(path).isFile()) {
+            return;
+        }
+        final File game = new File(path);
+        final Uri uri = data.getData();
+        final String patchName = displayNameFor(uri);
+        Toast.makeText(this, "패치를 살펴보는 중…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            File patch = new File(getCacheDir(), "chip_patch.bat");
+            ChipPatch.Plan plan = null;
+            String error = null;
+            try {
+                copyUriToFile(uri, patch);
+                plan = ChipPatch.check(game, ChipPatch.parse(ChipPatch.readText(patch)));
+            } catch (IOException | RuntimeException e) {
+                error = e.getMessage();
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                patch.delete();
+            }
+            final ChipPatch.Plan made = plan;
+            final String why = error;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (made == null) {
+                    showError((patchName != null ? patchName + ": " : "") + (why != null ? why : "패치 파일을 읽지 못했어요."));
+                } else {
+                    showChipPatchPlan(game, made, patchName);
+                }
+            });
+        }, "chip-patch").start();
+    }
+
+    private static String shortHash(String hash) {
+        return hash == null ? "" : hash.substring(0, Math.min(8, hash.length()));
+    }
+
+    private void showChipPatchPlan(File game, ChipPatch.Plan plan, String patchName) {
+        final int accent = Color.rgb(124, 58, 237);
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(1);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(1);
+        panel.setPadding(dp(16), dp(18), dp(16), dp(16));
+        panel.setBackground(rounded(Theme.bg(Color.WHITE), dp(24)));
+        panel.addView(dosPatchText("칩 패치 적용", 17f, Color.rgb(31, 41, 51), true));
+        panel.addView(dosPatchText(displayGameNameFor(game) + (patchName != null ? " ← " + patchName : ""), 12f, Color.rgb(122, 130, 140), false));
+        TextView about = dosPatchText(plan.manifest.title() + "\n칩 " + plan.lines.size() + "개 · 원본 판을 SHA-256으로 확인해요.", 12f, Color.rgb(76, 29, 149), false);
+        about.setPadding(dp(12), dp(10), dp(12), dp(10));
+        about.setBackground(rounded(Theme.bg(Color.rgb(245, 243, 255)), dp(12)));
+        LinearLayout.LayoutParams aboutParams = new LinearLayout.LayoutParams(-1, -2);
+        aboutParams.setMargins(0, dp(10), 0, 0);
+        panel.addView(about, aboutParams);
+        TextView label = dosPatchText("고칠 칩 · 원본 확인", 13f, Color.rgb(51, 65, 85), true);
+        label.setPadding(0, dp(12), 0, dp(2));
+        panel.addView(label);
+        for (ChipPatch.Line l : plan.lines) {
+            String state;
+            int bg;
+            int fg;
+            switch (l.state) {
+                case ChipPatch.UPDATE:
+                    state = shortHash(l.before) + " → " + shortHash(l.after) + " ✓";
+                    bg = Color.rgb(236, 253, 245);
+                    fg = Color.rgb(6, 95, 70);
+                    break;
+                case ChipPatch.APPLIED:
+                    state = "이미 적용됨 · 그대로";
+                    bg = Color.rgb(243, 244, 246);
+                    fg = Color.rgb(107, 114, 128);
+                    break;
+                case ChipPatch.MISSING:
+                    state = "✗ zip에 없음";
+                    bg = Color.rgb(254, 242, 242);
+                    fg = Color.rgb(153, 27, 27);
+                    break;
+                case ChipPatch.BAD_SIZE:
+                    state = "✗ 크기가 달라요";
+                    bg = Color.rgb(254, 242, 242);
+                    fg = Color.rgb(153, 27, 27);
+                    break;
+                default:
+                    state = "✗ 이 패치가 모르는 판";
+                    bg = Color.rgb(254, 242, 242);
+                    fg = Color.rgb(153, 27, 27);
+                    break;
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setPadding(dp(10), dp(6), dp(10), dp(6));
+            row.setBackground(rounded(Theme.bg(bg), dp(9)));
+            String entry = l.entry.substring(l.entry.lastIndexOf('/') + 1);
+            row.addView(dosPatchText(entry, 11.5f, Color.rgb(31, 41, 51), true), new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView st = dosPatchText(state, 10.5f, fg, true);
+            st.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            row.addView(st);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.setMargins(0, dp(4), 0, 0);
+            panel.addView(row, params);
+        }
+        boolean can = plan.canApply();
+        boolean already = plan.count(ChipPatch.APPLIED) == plan.lines.size();
+        String noteText = already ? "이 패치는 이미 다 적용되어 있어요. 고칠 칩이 없어요."
+                : !can ? "✗ 표시된 칩이 있어서 아무것도 고치지 않았어요. 이 패치가 아는 판의 롬인지 확인해 주세요."
+                : "고친 칩을 " + game.getName() + " 안에 바로 써요(엔진이 이 이름으로 찾아서). "
+                + (chipPatchBackup(game).isFile() ? "처음 패치하기 전 zip이 백업되어 있어서" : "고치기 전 zip은 앱 안에 백업해 두고,")
+                + " 언제든 원본으로 되돌릴 수 있어요. 롬이 달라지므로 이 게임은 다음에 처음부터 켜져요.";
+        TextView note = dosPatchText(noteText, 12f, can ? Color.rgb(30, 64, 175) : Color.rgb(146, 64, 14), false);
+        note.setPadding(dp(12), dp(10), dp(12), dp(10));
+        note.setBackground(rounded(Theme.bg(can ? Color.rgb(239, 246, 255) : Color.rgb(255, 251, 235)), dp(12)));
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
+        noteParams.setMargins(0, dp(10), 0, 0);
+        panel.addView(note, noteParams);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setBaselineAligned(false);
+        TextView cancel = dosPatchText(can ? "취소" : "닫기", 15f, Color.rgb(75, 85, 99), true);
+        cancel.setGravity(android.view.Gravity.CENTER);
+        cancel.setBackground(rounded(Theme.bg(Color.rgb(241, 242, 244)), dp(14)));
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        buttons.addView(cancel, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        if (can) {
+            TextView apply = new TextView(this);
+            apply.setText("적용");
+            apply.setGravity(android.view.Gravity.CENTER);
+            apply.setTextSize(15f);
+            apply.setTypeface(Typeface.DEFAULT_BOLD);
+            apply.setTextColor(Color.WHITE);
+            apply.setBackground(rounded(accent, dp(14)));
+            apply.setOnClickListener(v -> {
+                dialog.dismiss();
+                applyChipPatch(game, plan);
+            });
+            LinearLayout.LayoutParams applyParams = new LinearLayout.LayoutParams(0, dp(48), 1.6f);
+            applyParams.setMargins(dp(10), 0, 0, 0);
+            buttons.addView(apply, applyParams);
+        }
+        LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(-1, -2);
+        buttonsParams.setMargins(0, dp(14), 0, 0);
+        panel.addView(buttons, buttonsParams);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(panel);
+        dialog.setContentView(scroll);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(0));
+            window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(36), dp(400)), -2);
+        }
+        dialog.show();
+    }
+
+    private void applyChipPatch(File game, ChipPatch.Plan plan) {
+        Toast.makeText(this, "칩을 고치는 중…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            File temp = new File(game.getParentFile(), "." + game.getName() + ".chip.tmp");
+            String error = null;
+            try {
+                ChipPatch.Result result = ChipPatch.write(game, plan, temp);
+                File backup = chipPatchBackup(game);
+                File dir = backup.getParentFile();
+                if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("백업 폴더를 만들 수 없어요.");
+                if (!backup.isFile()) {
+                    // the ZIP before the first patch: moved aside, or copied when on another drive
+                    if (!game.renameTo(backup)) {
+                        try (InputStream in = new java.io.FileInputStream(game); OutputStream out = new java.io.FileOutputStream(backup)) {
+                            byte[] b = new byte[1 << 16];
+                            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+                        }
+                    }
+                }
+                if (game.exists() && !game.delete()) throw new IOException(game.getName() + "을(를) 바꿀 수 없어요.");
+                if (!temp.renameTo(game)) throw new IOException("고친 zip을 제자리에 놓지 못했어요.");
+                Map<Long, Long> map = chipCrcMap(romPrefs().getString("chipcrc:" + game.getName(), ""));
+                for (Map.Entry<Long, Long> e : result.crcs.entrySet()) {
+                    Long orig = map.remove(e.getKey());
+                    map.put(e.getValue(), orig != null ? orig : e.getKey());
+                }
+                StringBuilder crc = new StringBuilder();
+                for (Map.Entry<Long, Long> e : map.entrySet()) {
+                    if (crc.length() > 0) crc.append(',');
+                    crc.append(Long.toHexString(e.getKey())).append(':').append(Long.toHexString(e.getValue()));
+                }
+                org.json.JSONArray records = new org.json.JSONArray();
+                for (String[] r : chipPatchRecords(game)) {
+                    records.put(new org.json.JSONObject().put("title", r[0]).put("chips", Integer.parseInt(r[1])).put("time", Long.parseLong(r[2])));
+                }
+                records.put(new org.json.JSONObject().put("title", plan.manifest.title()).put("chips", result.changed).put("time", System.currentTimeMillis()));
+                romPrefs().edit().putString("chippatch:" + game.getName(), records.toString()).putString("chipcrc:" + game.getName(), crc.toString()).commit();
+                settingsPrefs().edit().putBoolean("fresh_start:" + saveBaseNameFor(game), true).commit();
+            } catch (IOException | org.json.JSONException | RuntimeException e) {
+                error = e.getMessage();
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+            }
+            final String why = error;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (why != null) {
+                    showError("칩 패치를 적용하지 못했어요: " + why + "\n게임 zip은 그대로예요.");
+                } else {
+                    Toast.makeText(this, plan.manifest.title() + " 적용 완료", Toast.LENGTH_LONG).show();
+                }
+                refreshLibrary();
+            });
+        }, "chip-patch-apply").start();
+    }
+
+    private void showChipPatchManage(File game) {
+        StringBuilder sb = new StringBuilder("적용한 패치\n");
+        int k = 1;
+        java.text.DateFormat date = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM);
+        for (String[] r : chipPatchRecords(game)) {
+            sb.append('\n').append(k++).append(". ").append(r[0]).append("\n    칩 ").append(r[1]).append("개 고침 · ").append(date.format(new java.util.Date(Long.parseLong(r[2]))));
+        }
+        File backup = chipPatchBackup(game);
+        sb.append("\n\n").append(backup.isFile() ? "원본으로 되돌리면 처음 패치하기 전 zip(" + formatFileSize(backup.length()) + ")으로 바뀌어요." : "원본 백업이 없어서 되돌릴 수 없어요.");
+        AppDialog.Builder b = new AppDialog.Builder(this).setTitle("칩 패치 · " + displayGameNameFor(game))
+                .setMessage(sb.toString())
+                .setPositiveButton("다른 패치 더 적용", (d, w) -> pickChipPatch(game))
+                .setNeutralButton("닫기", null);
+        if (backup.isFile()) {
+            b.setNegativeButton("원본으로 되돌리기", (d, w) -> restoreChipPatch(game));
+        }
+        b.show();
+    }
+
+    private void restoreChipPatch(File game) {
+        File backup = chipPatchBackup(game);
+        if (!backup.isFile()) return;
+        File old = new File(game.getParentFile(), "." + game.getName() + ".patched.tmp");
+        //noinspection ResultOfMethodCallIgnored
+        old.delete();
+        boolean moved = !game.exists() || game.renameTo(old);
+        boolean back = moved && backup.renameTo(game);
+        if (moved && !back) {
+            // the backup on another drive: copied back
+            try (InputStream in = new java.io.FileInputStream(backup); OutputStream out = new java.io.FileOutputStream(game)) {
+                byte[] buf = new byte[1 << 16];
+                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                back = true;
+            } catch (IOException e) {
+                //noinspection ResultOfMethodCallIgnored
+                game.delete();
+            }
+            if (back) {
+                //noinspection ResultOfMethodCallIgnored
+                backup.delete();
+            }
+        }
+        if (!moved || !back) {
+            if (moved && old.exists() && !game.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                old.renameTo(game);
+            }
+            showError("원본으로 되돌리지 못했어요. 게임 zip은 그대로예요.");
+            return;
+        }
+        //noinspection ResultOfMethodCallIgnored
+        old.delete();
+        romPrefs().edit().remove("chippatch:" + game.getName()).remove("chipcrc:" + game.getName()).commit();
+        settingsPrefs().edit().putBoolean("fresh_start:" + saveBaseNameFor(game), true).commit();
+        Toast.makeText(this, "원본으로 되돌렸어요", Toast.LENGTH_SHORT).show();
+        refreshLibrary();
     }
 
     // ---- PS Vita firmware (Vita3K installs it from the PUP files on the first start) ----
