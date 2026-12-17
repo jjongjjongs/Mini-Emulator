@@ -6,7 +6,7 @@
 set -euo pipefail
 
 YABA_REPO=https://github.com/libretro/yabause.git
-YABA_COMMIT=10f50efbbfed745757ce20d34ced7c80f06c68dd   # branch yabasanshiro
+YABA_COMMIT=848ad362e946dee15ff6f9fa66a61366913eda8e   # branch yabasanshiro
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"

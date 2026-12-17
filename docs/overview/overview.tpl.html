@@ -635,6 +635,12 @@ code{background:rgba(127,127,127,.15);padding:1px 6px;border-radius:5px;font-siz
 <li>PS1 · PS2 · N64 등은 기기 간 통신 기능이 원래 없어서 이 줄이 없습니다.</li>
 </ul>
 <figure><img src="img/wifi.jpg" alt="와이파이 멀티 시안"><figcaption>와이파이 멀티 흐름: 설정 줄 → 역할 → 방장 찾기. (시안의 게임 화면 상태 배지는 넣지 않았습니다.)</figcaption></figure>
+<h3>엔진 업데이트: 새턴 (0.0.449)</h3>
+<ul>
+<li><b>Beetle Saturn</b>(새턴 정확 엔진) 2026-12-14판: 23개 변경. VDP2의 VRAM 사이클 패턴을 배경 · 세로 셀 스크롤 · 고해상도 비트맵 읽기에 적용해 화면 깨짐을 고쳤고, VDP1이 켜질 때의 잘라내기 영역을 화면 전체로 맞췄습니다. SH-2 곱셈 타이밍을 실제 기기대로 고치고 JIT의 MAC 곱셈을 빠르게 했습니다. 새턴 내장 시계를 폰의 날짜 · 시간으로 맞춥니다. 시리얼(SCI) 흉내, ST-V 아케이드 zip을 바로 읽기, 링크 케이블 기능이 들어왔습니다(이 앱 메뉴에는 넣지 않았습니다).</li>
+<li><b>YabaSanshiro</b>(새턴 기본 엔진) 2026-12-13판: 화면이 꺼질 때(디스플레이 오프) 지우기 전에 그릴 화면을 제대로 고르도록 수정.</li>
+<li>아직 실제 기기에서 확인하지 않았습니다.</li>
+</ul>
 <h3>엔진 업데이트: 아케이드 (FBNeo · MAME 2003-Plus) (0.0.448)</h3>
 <ul>
 <li><b>FBNeo</b>(아케이드 · 네오지오) 2026-12-15판: 12월 11일판 뒤 53개 변경. <b>PS1 기반 아케이드 기판</b>(남코 System 10 · 11 · 12, 소니 ZN-1 · ZN-2, 타이토 G-NET 등: 철권 1~3 · 철권 태그 · 소울 칼리버 · 동물철권 · 스트리트 파이터 EX · G-Darius 등 210세트)이 새로 들어왔고, MIPS CPU용 재컴파일러(DRC)의 틀이 생겼습니다. Hyper Street Fighter II EX 추가, Super Street Fighter II EX · Ultra Street Fighter II 갱신, QSound 소리 바이트 순서(SSF2) · 세가 Model 2 타이밍 수정.</li>
