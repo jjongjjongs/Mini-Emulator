@@ -7,7 +7,7 @@
 set -euo pipefail
 
 CITRA_REPO=https://github.com/libretro/citra.git
-CITRA_COMMIT=a0483e9abe8134ae6b290cdca7d49cb77689f05b  # 2026-09-20
+CITRA_COMMIT=ffd1281b76c0bc1ef3f71c711eed8f2a2b8d1ad3  # 2026-12-14
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"

@@ -7,7 +7,7 @@
 set -euo pipefail
 
 PICO_REPO=https://github.com/libretro/picodrive.git
-PICO_COMMIT=1890c2932234c9d30f4cd3851d02228baae8f09e
+PICO_COMMIT=dbdec263599e9aed2a845899ee7e2c32ee74ef0c
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"

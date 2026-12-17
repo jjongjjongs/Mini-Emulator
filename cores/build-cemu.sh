@@ -11,7 +11,7 @@
 set -euo pipefail
 
 CEMU_REPO=https://github.com/WizzardSK/cemu-libretro.git
-CEMU_COMMIT=444c585202302a7f4b319bafb4cf72156a8cac8b  # Cemu 2.6-411, 2026-11-11
+CEMU_COMMIT=e901dc58d3a0eb26cffc1d50c456cecd3cd0cddd  # 2026-12-16
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
@@ -37,8 +37,8 @@ for SUB in dependencies/ZArchive dependencies/Vulkan-Headers dependencies/imgui 
     git -C "$DIR" submodule update -q --init --depth 1 "$SUB" || git -C "$DIR" submodule update -q --init "$SUB"
 done
 # Local fixes (cores/patches/cemu-*.patch, in name order): mini-layout (the app's GamePad
-# window), mini-vpad-trigger (the GamePad's trig / release, stick-direction bits and
-# button repeat in libretro mode, as the standalone VPADController fills them; 0.0.372).
+# window). (mini-vpad-trigger, 0.0.372: the GamePad's trig / release, stick-direction bits and
+# button repeat in libretro mode; upstream since 2026-12-16 (#43), dropped in 0.0.450.)
 for PATCH in "$HERE"/patches/cemu-*.patch; do
     [ -e "$PATCH" ] || continue
     if ! git -C "$DIR" apply --reverse --check "$PATCH" 2>/dev/null; then

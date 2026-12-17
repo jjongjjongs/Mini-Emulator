@@ -8,7 +8,7 @@
 set -euo pipefail
 
 SWAN_REPO=https://github.com/libretro/swanstation.git
-SWAN_COMMIT=631f0fb31b809e0f889d7c551fe695788e39c1d3  # 2026-10-24
+SWAN_COMMIT=c79458aa0b1ec2b19705e4d1f2a9971db9b2590e  # 2026-12-13
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"

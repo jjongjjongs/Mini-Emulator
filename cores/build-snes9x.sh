@@ -7,7 +7,7 @@
 set -euo pipefail
 
 SNES9X_REPO=https://github.com/libretro/snes9x.git
-SNES9X_COMMIT=f79edacc82d318420d463403b02bd7f4c2582566  # 2026-12-06
+SNES9X_COMMIT=af870e0e46e02c64818d02db221040cc06d4aafc  # 2026-12-13
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
