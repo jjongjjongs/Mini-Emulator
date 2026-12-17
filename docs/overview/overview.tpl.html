@@ -635,6 +635,14 @@ code{background:rgba(127,127,127,.15);padding:1px 6px;border-radius:5px;font-siz
 <li>PS1 · PS2 · N64 등은 기기 간 통신 기능이 원래 없어서 이 줄이 없습니다.</li>
 </ul>
 <figure><img src="img/wifi.jpg" alt="와이파이 멀티 시안"><figcaption>와이파이 멀티 흐름: 설정 줄 → 역할 → 방장 찾기. (시안의 게임 화면 상태 배지는 넣지 않았습니다.)</figcaption></figure>
+<h3>엔진 업데이트: PS3 (ARMSX3 1.9.2) (0.0.447)</h3>
+<ul>
+<li><b>PS3 엔진을 ARMSX3 1.8.2에서 1.9.2(2026-12-16 정식판)로</b> 올렸습니다. 1.9 · 1.9.1 · 1.9.2의 103개 변경:</li>
+<li>게임을 켤 때 PPU 모듈 컴파일을 코어마다 나눠 하고, 남은 메모리를 보며 진행합니다. 안드로이드에서 남은 메모리를 늘 0으로 읽던 버그도 고쳐, 컴파일 중 멈추거나 꺼지는 일이 줄어듭니다.</li>
+<li>EA 게임(FIFA 09~19 · NHL · Madden NFL 12/13 · Skate 3 · SSX · Fight Night Champion 등)의 SPU 설정을 게임별로 맞춰 소리 끊김과 속도를 고쳤습니다. 소닉 언리쉬드 성능 개선과 30fps 제한, Dead Island Riptide 버튼 수정.</li>
+<li>그래픽: MSAA 처리 수정, Turnip 드라이버에서 텍스처 올리기 개선, 그래픽 대기 중 CPU를 덜 쓰도록 수정.</li>
+<li>엔진과 앱을 잇는 부분은 1.8.2와 똑같아 화면 · 메뉴 · 세이브는 그대로입니다. 아직 실제 기기에서 확인하지 않았습니다.</li>
+</ul>
 <h3>Xbox 파일 바꾸기 패치: .7z · .rar도 (0.0.446)</h3>
 <ul>
 <li>Xbox 360 · Xbox 게임의 <b>파일 바꾸기 패치</b>(게임 안 파일이 든 한글패치, 예: [X360] …_KOR_v1.00.7z 안의 Default.xex · PecanGame/CookedXenon/…)를 <b>.7z · .rar</b>로 받아도 적용됩니다. 지금까지는 .zip만 알아보고, .7z · .rar는 "안에 패치 파일이 없어요"로 멈췄습니다.</li>

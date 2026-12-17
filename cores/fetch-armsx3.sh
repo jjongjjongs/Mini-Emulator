@@ -6,7 +6,9 @@
 #   libarmsx3-core.so  the engine (dlopen()ed by the glue below)
 #   libarmsx3-jni.so   its JNI glue, bound to com.armsx3.core.ARMSX3 (app/src/main/java/com/armsx3/core)
 #   assets/Icons       pictures the engine's save-data list and dialogs draw with
-# The source for this exact build is tag 1.8.2.
+# The source for this exact build is tag 1.9.2.
+# (0.0.447: from 1.8.2 to 1.9.2; the release's a11 APK is now built for SDK 29 (…-sdk29.apk).
+# The glue's and the core's functions, the Java callbacks and NEEDED are the same as 1.8.2's.)
 # (0.0.442: from 1.7.6 to 1.8.2; five functions more in the glue and the core, takeDriverHint and
 # four for voice chat (voiceChatMembers, voiceChatMicMuted, voiceChatSetMemberMuted,
 # voiceChatToggleMic), which this app doesn't call; the Java callbacks and NEEDED are the same.
@@ -25,9 +27,9 @@
 # Usage: GH_TOKEN=... ./cores/fetch-armsx3.sh
 set -euo pipefail
 
-TAG=1.8.2
-APK=ARMSX3-1.8.2-a11-armv8.2-sdk30.apk
-SHA256=dc0401500c023b4664ffcd4109ee44f44894c8cf341c7caf6c7d881467a0c984
+TAG=1.9.2
+APK=ARMSX3-1.9.2-a11-armv8.2-sdk29.apk
+SHA256=fe044a3fdad1d9652eb8452cedaa0f1da1b06c34d2c3644dcee6a6609f1addc8
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
