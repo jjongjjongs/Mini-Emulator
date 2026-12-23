@@ -41,7 +41,8 @@ done
 #   korean-text: Hangul showed as missing-character marks. Games that draw a Korean
 #     keyboard with the Japanese or Latin font they opened now get those characters from
 #     kr0.pgf, and system dialog text the PPGe atlas lacks (the libretro build has no
-#     system text drawer) is drawn with the PSP's own flash0 fonts.
+#     system text drawer) is drawn with the PSP's own fonts: a real firmware's from
+#     flash0: if there, else the ones in assets/flash0.
 # (0.0.452, v2.0.2: vulkan-features is gone; PPSSPP now makes the libretro Vulkan device itself
 # and leaves pEnabledFeatures NULL when it chains VkPhysicalDeviceFeatures2.)
 for PATCH in "$HERE"/patches/ppsspp-*.patch; do

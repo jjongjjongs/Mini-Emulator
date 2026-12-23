@@ -165,7 +165,7 @@ index f670599..21b931b 100644
  
  static FontLib *GetFontLib(u32 handle) {
 diff --git a/Core/Util/PPGeDraw.cpp b/Core/Util/PPGeDraw.cpp
-index d3de037..9ac1612 100644
+index d3de037..e0ca66b 100644
 --- a/Core/Util/PPGeDraw.cpp
 +++ b/Core/Util/PPGeDraw.cpp
 @@ -37,6 +37,7 @@
@@ -205,7 +205,7 @@ index d3de037..9ac1612 100644
  
  	for (auto &im : textDrawerImages)
  		kernelMemory.Free(im.second.ptr);
-@@ -757,6 +766,161 @@ static AtlasTextMetrics BreakLines(std::string_view text, const AtlasFont &atlas
+@@ -757,6 +766,170 @@ static AtlasTextMetrics BreakLines(std::string_view text, const AtlasFont &atlas
  	return metrics;
  }
  
@@ -216,11 +216,20 @@ index d3de037..9ac1612 100644
 +public:
 +	PGFTextDrawer() : TextDrawer(nullptr) {
 +		for (const char *name : { "kr0.pgf", "jpn0.pgf", "ltn0.pgf" }) {
++			// A real firmware's font if there is one (flash0: is only that since 2.0), else the
++			// one that comes with PPSSPP.
 +			std::vector<u8> data;
-+			if (pspFileSystem.ReadEntireFile(std::string("flash0:/font/") + name, data) < 0)
-+				continue;
 +			PGF *font = new PGF();
-+			if (font->ReadPtr(data.data(), data.size())) {
++			bool ok = pspFileSystem.ReadEntireFile(std::string("flash0:/font/") + name, data, true) >= 0 &&
++				font->ReadPtr(data.data(), data.size());
++			if (!ok) {
++				delete font;
++				font = new PGF();
++				size_t size = 0;
++				std::unique_ptr<uint8_t[]> asset(g_VFS.ReadFile((std::string("flash0/font/") + name).c_str(), &size));
++				ok = asset && font->ReadPtr(asset.get(), size, true);
++			}
++			if (ok) {
 +				fonts_.push_back(font);
 +			} else {
 +				delete font;
@@ -367,7 +376,7 @@ index d3de037..9ac1612 100644
  static bool HasTextDrawer() {
  	// We create this on first use so it's on the correct thread.
  	if (textDrawerInited) {
-@@ -772,6 +936,38 @@ static bool HasTextDrawer() {
+@@ -772,6 +945,38 @@ static bool HasTextDrawer() {
  	return textDrawer != nullptr;
  }
  
@@ -406,7 +415,7 @@ index d3de037..9ac1612 100644
  static std::string PPGeSanitizeText(std::string_view text) {
  	return SanitizeUTF8(text);
  }
-@@ -779,12 +975,12 @@ static std::string PPGeSanitizeText(std::string_view text) {
+@@ -779,12 +984,12 @@ static std::string PPGeSanitizeText(std::string_view text) {
  void PPGeMeasureText(float *w, float *h, std::string_view text, float scale, int WrapType, int wrapWidth) {
  	std::string s = PPGeSanitizeText(text);
  
@@ -421,7 +430,7 @@ index d3de037..9ac1612 100644
  
  		if (w)
  			*w = mw;
-@@ -898,7 +1094,7 @@ inline int GetPow2(int x) {
+@@ -898,7 +1103,7 @@ inline int GetPow2(int x) {
  	return ret;
  }
  
@@ -430,7 +439,7 @@ index d3de037..9ac1612 100644
  	int tdalign = 0;
  	tdalign |= FLAG_ELLIPSIZE_TEXT;
  	if (wrap) {
-@@ -916,7 +1112,7 @@ static PPGeTextDrawerImage PPGeGetTextImage(std::string_view text, const PPGeSty
+@@ -916,7 +1121,7 @@ static PPGeTextDrawerImage PPGeGetTextImage(std::string_view text, const PPGeSty
  		std::vector<uint8_t> bitmapData;
  		Bounds b(0, 0, maxWidth, 272.0f);
  		std::string cleaned = ReplaceAll(text, "\r", "");
@@ -439,7 +448,7 @@ index d3de037..9ac1612 100644
  
  		int bufwBytes = ((im.entry.bmWidth + 31) / 32) * 16;
  		u32 sz = bufwBytes * (im.entry.bmHeight + 1);
-@@ -1063,8 +1259,8 @@ void PPGeDrawText(std::string_view text, float x, float y, const PPGeStyle &styl
+@@ -1063,8 +1268,8 @@ void PPGeDrawText(std::string_view text, float x, float y, const PPGeStyle &styl
  		return;
  	}
  
@@ -450,7 +459,7 @@ index d3de037..9ac1612 100644
  		if (im.ptr) {
  			PPGeDrawTextImage(im, x, y, style);
  			return;
-@@ -1114,19 +1310,19 @@ void PPGeDrawTextWrapped(std::string_view text, float x, float y, float wrapWidt
+@@ -1114,19 +1319,19 @@ void PPGeDrawTextWrapped(std::string_view text, float x, float y, float wrapWidt
  	zoom = std::min(zoom, PSP_CoreParameter().renderScaleFactor);
  	float maxScaleDown = zoom == 1 ? 1.3f : 2.0f;
  
@@ -474,7 +483,7 @@ index d3de037..9ac1612 100644
  
  			float lineHeight = twoLines - oneLine;
  			if (actualHeight > wrapHeight * maxScaleDown) {
-@@ -1141,7 +1337,7 @@ void PPGeDrawTextWrapped(std::string_view text, float x, float y, float wrapWidt
+@@ -1141,7 +1346,7 @@ void PPGeDrawTextWrapped(std::string_view text, float x, float y, float wrapWidt
  			adjustedStyle.scale *= wrapHeight / actualHeight;
  		}
  
@@ -483,7 +492,7 @@ index d3de037..9ac1612 100644
  		if (im.ptr) {
  			PPGeDrawTextImage(im, x, y, adjustedStyle);
  			return;
-@@ -1499,6 +1695,9 @@ void PPGeNotifyFrame() {
+@@ -1499,6 +1704,9 @@ void PPGeNotifyFrame() {
  	if (textDrawer) {
  		textDrawer->OncePerFrame();
  	}
