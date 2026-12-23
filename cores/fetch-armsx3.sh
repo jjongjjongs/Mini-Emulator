@@ -6,7 +6,12 @@
 #   libarmsx3-core.so  the engine (dlopen()ed by the glue below)
 #   libarmsx3-jni.so   its JNI glue, bound to com.armsx3.core.ARMSX3 (app/src/main/java/com/armsx3/core)
 #   assets/Icons       pictures the engine's save-data list and dialogs draw with
-# The source for this exact build is tag 1.9.2.
+# The source for this exact build is tag 1.9.8.
+# (0.0.451: from 1.9.2 to 1.9.8; two functions more in the glue and the core, gameMusicEnded and
+# padReadCount, which this app doesn't call. The core also looks for com.armsx2.GameMusic, the
+# player for a game's custom soundtracks (cellMusic); without that class it keeps the silent
+# handler it had before. NEEDED is the same. The release's new assets/drivers/turnip-*.zip is
+# its own app's default driver and is not taken.)
 # (0.0.447: from 1.8.2 to 1.9.2; the release's a11 APK is now built for SDK 29 (…-sdk29.apk).
 # The glue's and the core's functions, the Java callbacks and NEEDED are the same as 1.8.2's.)
 # (0.0.442: from 1.7.6 to 1.8.2; five functions more in the glue and the core, takeDriverHint and
@@ -27,9 +32,9 @@
 # Usage: GH_TOKEN=... ./cores/fetch-armsx3.sh
 set -euo pipefail
 
-TAG=1.9.2
-APK=ARMSX3-1.9.2-a11-armv8.2-sdk29.apk
-SHA256=fe044a3fdad1d9652eb8452cedaa0f1da1b06c34d2c3644dcee6a6609f1addc8
+TAG=1.9.8
+APK=ARMSX3-1.9.8-a11-armv8.2-sdk29.apk
+SHA256=f56823db556080a07a052c236e9dcc1fade91b860eb2e0ea91639bc3e14271f9
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
