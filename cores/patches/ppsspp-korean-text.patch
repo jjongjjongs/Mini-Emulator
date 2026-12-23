@@ -1,8 +1,8 @@
 diff --git a/Core/Font/PGF.cpp b/Core/Font/PGF.cpp
-index b3503a7..40557f4 100644
+index 92e432e..882fe94 100644
 --- a/Core/Font/PGF.cpp
 +++ b/Core/Font/PGF.cpp
-@@ -322,6 +322,11 @@ int PGF::GetCharIndex(int charCode, const std::vector<int> &charmapCompressed) {
+@@ -393,6 +393,11 @@ int PGF::CompressedCharMapIndex(int charCode) const {
  	return -1;
  }
  
@@ -14,26 +14,20 @@ index b3503a7..40557f4 100644
  bool PGF::GetCharInfo(int charCode, PGFCharInfo *charInfo, int altCharCode, int glyphType) const {
  	Glyph glyph;
  	memset(charInfo, 0, sizeof(*charInfo));
-@@ -549,6 +554,51 @@ bool PGF::GetCharGlyph(int charCode, int glyphType, Glyph &glyph) const {
- 	return true;
+@@ -682,6 +687,81 @@ int PGF::GetCompositeParts(const Glyph &glyph, int *parts, int maxParts) const {
+ 	return count;
  }
  
-+bool PGF::GetGlyphBitmap(int charCode, std::vector<u8> &pixels, int &w, int &h, int &left, int &top, int &advance64) const {
-+	Glyph glyph;
-+	if (!GetCharGlyph(charCode, FONT_PGF_CHARGLYPH, glyph) || glyph.w < 0 || glyph.h < 0)
++// The bitmap of a glyph that isn't a composite, as 8-bit coverage in rows.
++bool PGF::DecodeGlyph(const Glyph &glyph, std::vector<u8> &pixels) const {
++	const int dir = glyph.flags & FONT_PGF_BMP_OVERLAY;
++	if ((dir != FONT_PGF_BMP_H_ROWS && dir != FONT_PGF_BMP_V_ROWS) || glyph.w < 0 || glyph.h < 0)
 +		return false;
-+	int dir = glyph.flags & FONT_PGF_BMP_OVERLAY;
-+	if (dir != FONT_PGF_BMP_H_ROWS && dir != FONT_PGF_BMP_V_ROWS)
-+		return false;
-+
-+	w = glyph.w;
-+	h = glyph.h;
-+	left = glyph.left;
-+	top = glyph.top;
-+	advance64 = glyph.advanceH;
-+	int numberPixels = w * h;
++	const int w = glyph.w;
++	const int h = glyph.h;
++	const int numberPixels = w * h;
 +	std::vector<u8> decoded(numberPixels);
-+	size_t bitPtr = glyph.ptr * 8;
++	size_t bitPtr = (size_t)glyph.ptr * 8;
 +	int pixelIndex = 0;
 +	// Same nibble RLE as DrawCharacter.
 +	while (pixelIndex < numberPixels && bitPtr + 8 < fontDataSize * 8) {
@@ -63,15 +57,51 @@ index b3503a7..40557f4 100644
 +	return true;
 +}
 +
- void PGF::DrawCharacter(const GlyphImage *image, int clipX, int clipY, int clipWidth, int clipHeight, int charCode, int altCharCode, int glyphType) const {
- 	Glyph glyph;
- 	if (!GetCharGlyph(charCode, glyphType, glyph)) {
++bool PGF::GetGlyphBitmap(int charCode, std::vector<u8> &pixels, int &w, int &h, int &left, int &top, int &advance64) const {
++	Glyph glyph;
++	if (!GetCharGlyph(charCode, FONT_PGF_CHARGLYPH, glyph) || glyph.w < 0 || glyph.h < 0)
++		return false;
++
++	if ((glyph.flags & FONT_PGF_BMP_OVERLAY) == FONT_PGF_BMP_OVERLAY) {
++		// A composite: its parts added together, each at its own place, as DrawCharacter does.
++		int parts[MAX_COMPOSITE_PARTS];
++		const int count = GetCompositeParts(glyph, parts, MAX_COMPOSITE_PARTS);
++		pixels.assign(glyph.w * glyph.h, 0);
++		for (int i = 0; i < count; i++) {
++			Glyph part;
++			std::vector<u8> partPixels;
++			if (!GetCharGlyph(parts[i], FONT_PGF_CHARGLYPH, part) || !DecodeGlyph(part, partPixels))
++				continue;
++			const int offX = part.left - glyph.left;
++			const int offY = glyph.top - part.top;
++			for (int yy = std::max(0, -offY); yy < part.h && yy + offY < glyph.h; ++yy) {
++				for (int xx = std::max(0, -offX); xx < part.w && xx + offX < glyph.w; ++xx) {
++					u8 &d = pixels[(yy + offY) * glyph.w + xx + offX];
++					d = (u8)std::min(255, d + partPixels[yy * part.w + xx]);
++				}
++			}
++		}
++	} else if (!DecodeGlyph(glyph, pixels)) {
++		return false;
++	}
++
++	w = glyph.w;
++	h = glyph.h;
++	left = glyph.left;
++	top = glyph.top;
++	advance64 = glyph.advanceH;
++	return true;
++}
++
+ static const u8 fontPixelSizeInBytes[] = { 0, 0, 1, 3, 4 };  // 0 means 2 pixels per byte
+ 
+ // How far into the glyph buffer a draw can reach. Usually bytesPerLine covers a whole row and this
 diff --git a/Core/Font/PGF.h b/Core/Font/PGF.h
-index a4e3f42..cb83f5f 100644
+index acd5af2..b50d13b 100644
 --- a/Core/Font/PGF.h
 +++ b/Core/Font/PGF.h
-@@ -265,8 +265,12 @@ class PGF {
- 	bool ReadPtr(const u8 *ptr, size_t dataSize);
+@@ -267,8 +267,12 @@ class PGF {
+ 	bool ReadPtr(const u8 *ptr, size_t dataSize, bool fixConverterMetrics = false);
  
  	bool GetCharInfo(int charCode, PGFCharInfo *ci, int altCharCode, int glyphType = FONT_PGF_CHARGLYPH) const;
 +	bool HasChar(int charCode, int glyphType = FONT_PGF_CHARGLYPH) const;
@@ -83,11 +113,19 @@ index a4e3f42..cb83f5f 100644
  
  	void DoState(PointerWrap &p);
  
+@@ -282,6 +286,7 @@ class PGF {
+ 	int CompressedCharMapIndex(int charCode) const;
+ 	int GlyphIndex(int charCode) const;
+ 	static const int MAX_COMPOSITE_PARTS = 8;
++	bool DecodeGlyph(const Glyph &glyph, std::vector<u8> &pixels) const;
+ 	int GetCompositeParts(const Glyph &glyph, int *parts, int maxParts) const;
+ 
+ 	void SetFontPixel(u32 base, int bpl, int bufWidth, int bufHeight, int x, int y, int pixelColor, FontPixelFormat pixelformat) const;
 diff --git a/Core/HLE/sceFont.cpp b/Core/HLE/sceFont.cpp
-index 2856a52..557e46c 100644
+index f670599..21b931b 100644
 --- a/Core/HLE/sceFont.cpp
 +++ b/Core/HLE/sceFont.cpp
-@@ -835,18 +835,36 @@ void PostCharInfoFreeCallback::run(MipsCall &call) {
+@@ -825,18 +825,36 @@ void PostCharInfoFreeCallback::run(MipsCall &call) {
  	hleEnqueueCall(fontLib->allocFuncAddr(), 2, args, action);
  }
  
@@ -127,7 +165,7 @@ index 2856a52..557e46c 100644
  
  static FontLib *GetFontLib(u32 handle) {
 diff --git a/Core/Util/PPGeDraw.cpp b/Core/Util/PPGeDraw.cpp
-index 8effbb1..d63d1ef 100644
+index d3de037..9ac1612 100644
 --- a/Core/Util/PPGeDraw.cpp
 +++ b/Core/Util/PPGeDraw.cpp
 @@ -37,6 +37,7 @@
@@ -144,10 +182,10 @@ index 8effbb1..d63d1ef 100644
  static TextDrawer *textDrawer = nullptr;
 +static bool pgfDrawerInited = false;
 +static TextDrawer *pgfDrawer = nullptr;
+ static const FontStyle textDrawerFont(FontFamily::SansSerifWide, 18, FontStyleFlags::Default);
  struct PPGeTextDrawerCacheKey {
  	bool operator < (const PPGeTextDrawerCacheKey &other) const {
- 		if (align != other.align)
-@@ -308,6 +311,10 @@ void __PPGeInit() {
+@@ -294,6 +297,10 @@ void __PPGeInit() {
  	// Avoid creating ever on headless just to be safe.
  	textDrawerInited = PSP_CoreParameter().headLess;
  	textDrawer = nullptr;
@@ -157,17 +195,17 @@ index 8effbb1..d63d1ef 100644
 +	pgfDrawer = nullptr;
  	textDrawerImages.clear();
  
- 	atlasRequiresReset = false;
-@@ -412,6 +419,8 @@ void __PPGeShutdown()
+ 	INFO_LOG(Log::sceGe, "PPGe drawing library initialized. DL: %08x Data: %08x Atlas (%i) Args: %08x", dlPtr, dataPtr, atlasSize, listArgs.ptr);
+@@ -408,6 +415,8 @@ void __PPGeShutdown() {
  
  	delete textDrawer;
  	textDrawer = nullptr;
 +	delete pgfDrawer;
 +	pgfDrawer = nullptr;
  
- 	for (auto im : textDrawerImages)
+ 	for (auto &im : textDrawerImages)
  		kernelMemory.Free(im.second.ptr);
-@@ -758,6 +767,160 @@ static AtlasTextMetrics BreakLines(std::string_view text, const AtlasFont &atlas
+@@ -757,6 +766,161 @@ static AtlasTextMetrics BreakLines(std::string_view text, const AtlasFont &atlas
  	return metrics;
  }
  
@@ -200,15 +238,14 @@ index 8effbb1..d63d1ef 100644
 +	}
 +
 +	bool IsReady() const override { return !fonts_.empty(); }
-+	void SetOrCreateFont(const FontStyle &style) override { fontStyle_ = style; }
 +
-+	bool DrawStringBitmap(std::vector<uint8_t> &bitmapData, TextStringEntry &entry, Draw::DataFormat texFormat, std::string_view str, int align, bool fullColor) override {
++	bool DrawStringBitmap(const FontStyle &style, std::vector<uint8_t> &bitmapData, TextStringEntry &entry, Draw::DataFormat texFormat, std::string_view str, int align, bool fullColor) override {
 +		if (str.empty() || texFormat != Draw::DataFormat::R8_UNORM) {
 +			bitmapData.clear();
 +			return false;
 +		}
 +		float fw, fh;
-+		MeasureStringInternal(str, &fw, &fh);
++		MeasureStringInternal(style, str, &fw, &fh);
 +		int width = std::max(1, (int)fw);
 +		int height = std::max(1, (int)fh);
 +		bitmapData.assign(width * height, 0);
@@ -237,7 +274,8 @@ index 8effbb1..d63d1ef 100644
 +	}
 +
 +protected:
-+	void MeasureStringInternal(std::string_view str, float *w, float *h) override {
++	void EnsureFont(const FontStyle &style) override {}
++	void MeasureStringInternal(const FontStyle &style, std::string_view str, float *w, float *h) override {
 +		float lineW = 0.0f, maxW = 0.0f;
 +		int lines = 1;
 +		UTF8 utf(str);
@@ -325,10 +363,11 @@ index 8effbb1..d63d1ef 100644
 +	int descent_ = 5;
 +};
 +
++
  static bool HasTextDrawer() {
  	// We create this on first use so it's on the correct thread.
  	if (textDrawerInited) {
-@@ -775,6 +938,39 @@ static bool HasTextDrawer() {
+@@ -772,6 +936,38 @@ static bool HasTextDrawer() {
  	return textDrawer != nullptr;
  }
  
@@ -354,9 +393,7 @@ index 8effbb1..d63d1ef 100644
 +		pgfDrawerInited = true;
 +		pgfDrawer = new PGFTextDrawer();
 +		if (pgfDrawer->IsReady()) {
-+			pgfDrawer->SetFontScale(1.0f, 1.0f);
 +			pgfDrawer->SetForcedDPIScale(1.0f);
-+			pgfDrawer->SetOrCreateFont(FontStyle(FontFamily::SansSerif, 18, FontStyleFlags::Default));
 +		} else {
 +			delete pgfDrawer;
 +			pgfDrawer = nullptr;
@@ -365,23 +402,22 @@ index 8effbb1..d63d1ef 100644
 +	return pgfDrawer;
 +}
 +
++
  static std::string PPGeSanitizeText(std::string_view text) {
  	return SanitizeUTF8(text);
  }
-@@ -782,13 +978,13 @@ static std::string PPGeSanitizeText(std::string_view text) {
+@@ -779,12 +975,12 @@ static std::string PPGeSanitizeText(std::string_view text) {
  void PPGeMeasureText(float *w, float *h, std::string_view text, float scale, int WrapType, int wrapWidth) {
  	std::string s = PPGeSanitizeText(text);
  
 -	if (HasTextDrawer()) {
 +	if (TextDrawer *drawer = DrawerFor(s)) {
  		float mw, mh;
--		textDrawer->SetFontScale(scale, scale);
-+		drawer->SetFontScale(scale, scale);
  		int dtalign = (WrapType & PPGE_LINE_WRAP_WORD) ? FLAG_WRAP_TEXT : 0;
  		if (WrapType & PPGE_LINE_USE_ELLIPSIS)
  			dtalign |= FLAG_ELLIPSIZE_TEXT;
--		textDrawer->MeasureStringRect(s, wrapWidth <= 0 ? 480.0f : wrapWidth, &mw, &mh, dtalign);
-+		drawer->MeasureStringRect(s, wrapWidth <= 0 ? 480.0f : wrapWidth, &mw, &mh, dtalign);
+-		textDrawer->MeasureStringRect(textDrawerFont, scale, scale, s, wrapWidth <= 0 ? 480.0f : wrapWidth, &mw, &mh, dtalign);
++		drawer->MeasureStringRect(textDrawerFont, scale, scale, s, wrapWidth <= 0 ? 480.0f : wrapWidth, &mw, &mh, dtalign);
  
  		if (w)
  			*w = mw;
@@ -394,20 +430,16 @@ index 8effbb1..d63d1ef 100644
  	int tdalign = 0;
  	tdalign |= FLAG_ELLIPSIZE_TEXT;
  	if (wrap) {
-@@ -914,10 +1110,10 @@ static PPGeTextDrawerImage PPGeGetTextImage(std::string_view text, const PPGeSty
- 		cacheItem->second.entry.lastUsedFrame = gpuStats.numFlips;
- 	} else {
+@@ -916,7 +1112,7 @@ static PPGeTextDrawerImage PPGeGetTextImage(std::string_view text, const PPGeSty
  		std::vector<uint8_t> bitmapData;
--		textDrawer->SetFontScale(style.scale, style.scale);
-+		drawer->SetFontScale(style.scale, style.scale);
  		Bounds b(0, 0, maxWidth, 272.0f);
  		std::string cleaned = ReplaceAll(text, "\r", "");
--		textDrawer->DrawStringBitmapRect(bitmapData, im.entry, Draw::DataFormat::R8_UNORM, cleaned.c_str(), b, tdalign, false);
-+		drawer->DrawStringBitmapRect(bitmapData, im.entry, Draw::DataFormat::R8_UNORM, cleaned.c_str(), b, tdalign, false);
+-		textDrawer->DrawStringBitmapRect(textDrawerFont, style.scale, bitmapData, im.entry, Draw::DataFormat::R8_UNORM, cleaned.c_str(), b, tdalign, false);
++		drawer->DrawStringBitmapRect(textDrawerFont, style.scale, bitmapData, im.entry, Draw::DataFormat::R8_UNORM, cleaned.c_str(), b, tdalign, false);
  
  		int bufwBytes = ((im.entry.bmWidth + 31) / 32) * 16;
  		u32 sz = bufwBytes * (im.entry.bmHeight + 1);
-@@ -1064,8 +1260,8 @@ void PPGeDrawText(std::string_view text, float x, float y, const PPGeStyle &styl
+@@ -1063,8 +1259,8 @@ void PPGeDrawText(std::string_view text, float x, float y, const PPGeStyle &styl
  		return;
  	}
  
@@ -418,7 +450,7 @@ index 8effbb1..d63d1ef 100644
  		if (im.ptr) {
  			PPGeDrawTextImage(im, x, y, style);
  			return;
-@@ -1115,20 +1311,20 @@ void PPGeDrawTextWrapped(std::string_view text, float x, float y, float wrapWidt
+@@ -1114,19 +1310,19 @@ void PPGeDrawTextWrapped(std::string_view text, float x, float y, float wrapWidt
  	zoom = std::min(zoom, PSP_CoreParameter().renderScaleFactor);
  	float maxScaleDown = zoom == 1 ? 1.3f : 2.0f;
  
@@ -427,24 +459,22 @@ index 8effbb1..d63d1ef 100644
  		float actualWidth, actualHeight;
  		Bounds b(0, 0, wrapWidth <= 0 ? 480.0f - x : wrapWidth, wrapHeight);
  		int tdalign = 0;
--		textDrawer->SetFontScale(style.scale, style.scale);
--		textDrawer->MeasureStringRect(s, b.w, &actualWidth, &actualHeight, tdalign | FLAG_WRAP_TEXT);
-+		drawer->SetFontScale(style.scale, style.scale);
-+		drawer->MeasureStringRect(s, b.w, &actualWidth, &actualHeight, tdalign | FLAG_WRAP_TEXT);
+-		textDrawer->MeasureStringRect(textDrawerFont, style.scale, style.scale, s, b.w, &actualWidth, &actualHeight, tdalign | FLAG_WRAP_TEXT);
++		drawer->MeasureStringRect(textDrawerFont, style.scale, style.scale, s, b.w, &actualWidth, &actualHeight, tdalign | FLAG_WRAP_TEXT);
  
  		// Check if we need to scale the text down to fit better.
  		PPGeStyle adjustedStyle = style;
  		if (wrapHeight != 0.0f && actualHeight > wrapHeight) {
  			// Cheap way to get the line height.
  			float oneLine, twoLines;
--			textDrawer->MeasureString("|", &actualWidth, &oneLine);
--			textDrawer->MeasureStringRect("|\n|", 480, &actualWidth, &twoLines);
-+			drawer->MeasureString("|", &actualWidth, &oneLine);
-+			drawer->MeasureStringRect("|\n|", 480, &actualWidth, &twoLines);
+-			textDrawer->MeasureString(textDrawerFont, style.scale, style.scale, "|", &actualWidth, &oneLine);
+-			textDrawer->MeasureStringRect(textDrawerFont, style.scale, style.scale, "|\n|", 480, &actualWidth, &twoLines);
++			drawer->MeasureString(textDrawerFont, style.scale, style.scale, "|", &actualWidth, &oneLine);
++			drawer->MeasureStringRect(textDrawerFont, style.scale, style.scale, "|\n|", 480, &actualWidth, &twoLines);
  
  			float lineHeight = twoLines - oneLine;
  			if (actualHeight > wrapHeight * maxScaleDown) {
-@@ -1143,7 +1339,7 @@ void PPGeDrawTextWrapped(std::string_view text, float x, float y, float wrapWidt
+@@ -1141,7 +1337,7 @@ void PPGeDrawTextWrapped(std::string_view text, float x, float y, float wrapWidt
  			adjustedStyle.scale *= wrapHeight / actualHeight;
  		}
  
@@ -453,7 +483,7 @@ index 8effbb1..d63d1ef 100644
  		if (im.ptr) {
  			PPGeDrawTextImage(im, x, y, adjustedStyle);
  			return;
-@@ -1495,6 +1691,9 @@ void PPGeNotifyFrame() {
+@@ -1499,6 +1695,9 @@ void PPGeNotifyFrame() {
  	if (textDrawer) {
  		textDrawer->OncePerFrame();
  	}

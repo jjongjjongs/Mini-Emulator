@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the PPSSPP libretro core (PSP) for arm64-v8a with the Android NDK,
 # copies it into app/src/main/jniLibs and packs the system files the core
-# reads from <system>/PPSSPP (fonts, VFPU tables, compat.ini, ...) into
+# reads from <system>/PPSSPP (fonts, compat.ini, ...) into
 # app/src/main/assets/ppsspp_system.zip. Kept apart from the other build
 # scripts so CI caches this long build separately.
 #
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 PPSSPP_REPO=https://github.com/hrydgard/ppsspp.git
-PPSSPP_COMMIT=fa50bb1976065c4f8b1b47af227d367fe9771555  # v1.20.4
+PPSSPP_COMMIT=facf1f401c5fe1cf56c66463352c80ec1f2f7419  # v2.0.2
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
@@ -42,9 +42,8 @@ done
 #     keyboard with the Japanese or Latin font they opened now get those characters from
 #     kr0.pgf, and system dialog text the PPGe atlas lacks (the libretro build has no
 #     system text drawer) is drawn with the PSP's own flash0 fonts.
-#   vulkan-features: the libretro Vulkan device was created with an empty pEnabledFeatures
-#     next to the VkPhysicalDeviceFeatures2 PPSSPP chains, which drivers may take, leaving
-#     depth clamp, clip distances and other features it uses off.
+# (0.0.452, v2.0.2: vulkan-features is gone; PPSSPP now makes the libretro Vulkan device itself
+# and leaves pEnabledFeatures NULL when it chains VkPhysicalDeviceFeatures2.)
 for PATCH in "$HERE"/patches/ppsspp-*.patch; do
     if ! git -C "$DIR" apply --reverse --check "$PATCH" 2>/dev/null; then
         git -C "$DIR" apply "$PATCH"
@@ -63,6 +62,6 @@ cp "$DIR/libretro/libs/arm64-v8a/libretro.so" "$OUT/libppsspp_libretro_android.s
 echo "   -> $OUT/libppsspp_libretro_android.so ($(du -h "$OUT/libppsspp_libretro_android.so" | cut -f1))"
 
 rm -f "$ASSETS/ppsspp_system.zip"
-(cd "$DIR/assets" && find flash0 vfpu shaders compat.ini knownfuncs.ini langregion.ini ppge_atlas.zim ppge_atlas.meta -type f | sort \
+(cd "$DIR/assets" && find flash0 shaders compat.ini knownfuncs.ini langregion.ini adhoc-servers.json infra-dns.json ppge_atlas.zim ppge_atlas.meta -type f | sort \
     | TZ=UTC zip -q -X -D "$ASSETS/ppsspp_system.zip" -@)
 echo "   -> $ASSETS/ppsspp_system.zip ($(du -h "$ASSETS/ppsspp_system.zip" | cut -f1))"

@@ -18602,7 +18602,7 @@ public final class MainActivity extends Activity {
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    // PPSSPP reads its fonts, VFPU tables and compat.ini from <system>/PPSSPP; they ship in
+    // PPSSPP reads its fonts, shaders and compat.ini from <system>/PPSSPP; they ship in
     // assets/ppsspp_system.zip and are unpacked again whenever the app version changes.
     private boolean preparePspSystemFiles() {
         return unpackSystemAsset("ppsspp_system.zip", new File(systemDir(), "PPSSPP"));

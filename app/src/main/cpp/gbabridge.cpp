@@ -1914,13 +1914,12 @@ const char* fixedVariable(const char* key) {
         if (strcmp(key, "ppsspp_texture_anisotropic_filtering") == 0) return speed ? "disabled" : pick(6, kAniso, 5);
     }
     if (gSpeedFirst.load()) {
-        // PSP: cheaper texture checks, no GPU readbacks. No frame skipping: the core's
+        // PSP: no GPU readbacks. No frame skipping: the core's
         // skipping fought the bridge's pacing and held Monster Hunter at exactly half speed.
-        if (strcmp(key, "ppsspp_lazy_texture_caching") == 0) return "enabled";
         if (strcmp(key, "ppsspp_skip_gpu_readbacks") == 0) return "enabled";
-        // Effects (blur, bloom; heavy in Monster Hunter) at a lower resolution, plainer curves.
+        // Effects (blur, bloom; heavy in Monster Hunter) at a lower resolution. (PPSSPP 2.0 dropped the
+        // lazy texture caching and spline quality options that were set here too.)
         if (strcmp(key, "ppsspp_lower_resolution_for_effects") == 0) return "Balanced";
-        if (strcmp(key, "ppsspp_spline_quality") == 0) return "Low";
         // (No anisotropic filtering, 16x by default: answered with PSP 텍스처 다듬기 above.)
         // PS2: the EE at 75% with mild cycle skipping (not in 그림만 가볍게), the cheapest
         // blending, and GPU read-backs that don't wait (0.0.288): accurate ones stall the
