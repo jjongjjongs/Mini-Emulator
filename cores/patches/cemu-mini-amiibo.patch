@@ -1,0 +1,155 @@
+diff --git a/src/Cafe/OS/libs/nn_nfp/nn_nfp.cpp b/src/Cafe/OS/libs/nn_nfp/nn_nfp.cpp
+index a6a154b..2080719 100644
+--- a/src/Cafe/OS/libs/nn_nfp/nn_nfp.cpp
++++ b/src/Cafe/OS/libs/nn_nfp/nn_nfp.cpp
+@@ -906,6 +906,16 @@ bool nnNfp_writeCurrentAmiibo()
+ 	return true;
+ }
+ 
++bool nnNfp_isDetecting()
++{
++	return nfp_data.nfpIsInitialized && nfp_data.isDetecting;
++}
++
++bool nnNfp_hasAmiibo()
++{
++	return nfp_data.hasActiveAmiibo;
++}
++
+ static uint32 s_nnNfpTouchDurationMs = 1500;
+ 
+ void nnNfp_setTouchDuration(uint32 milliseconds)
+diff --git a/src/Cafe/OS/libs/nn_nfp/nn_nfp.h b/src/Cafe/OS/libs/nn_nfp/nn_nfp.h
+index 2d8afb8..5039558 100644
+--- a/src/Cafe/OS/libs/nn_nfp/nn_nfp.h
++++ b/src/Cafe/OS/libs/nn_nfp/nn_nfp.h
+@@ -21,6 +21,9 @@ void nnNfp_setOwnerFallback(bool enabled);
+ // Takes the touched amiibo off the reader now, as lifting a figure would:
+ // the title's deactivate event is signalled. False when none was on it.
+ bool nnNfp_removeAmiibo();
++// Mini Emulator: whether the title is looking for an amiibo now, and whether one is on the reader.
++bool nnNfp_isDetecting();
++bool nnNfp_hasAmiibo();
+ bool nnNfp_touchNfcTagFromFile(const fs::path& filePath, uint32* nfcError);
+ 
+ #define NFP_STATE_NONE			(0)
+diff --git a/src/libretro/CemuLibretro.cpp b/src/libretro/CemuLibretro.cpp
+index b06b5e6..2117d71 100644
+--- a/src/libretro/CemuLibretro.cpp
++++ b/src/libretro/CemuLibretro.cpp
+@@ -3293,6 +3293,99 @@ static void libretro_process_amiibo_tap()
+ 	libretro_show_message(RETRO_LOG_INFO, 3000, fmt::format("Amiibo tapped: {}", name));
+ }
+ 
++// Mini Emulator: amiibo tapped by the app, from its own list, with no core options involved.
++// The app asks from its own thread; retro_run does it. The tap waits until the title looks for
++// an amiibo (nn_nfp detecting, or nfc open in a title that reads tags itself), 20 s at most.
++enum MiniAmiiboState : int
++{
++	kMiniAmiiboNone = 0,
++	kMiniAmiiboWaiting = 1,
++	kMiniAmiiboOn = 2,
++	kMiniAmiiboDone = 3,      // its time on the reader is over
++	kMiniAmiiboFailed = 4,    // unreadable, or not an amiibo dump
++	kMiniAmiiboRemoved = 5,
++	kMiniAmiiboNotWanted = 6, // the title never looked for one
++};
++static std::mutex s_mini_amiibo_mutex;
++static std::string s_mini_amiibo_path;
++static uint32 s_mini_amiibo_hold = 1500;
++static bool s_mini_amiibo_owner = true;
++static bool s_mini_amiibo_remove = false;
++static std::chrono::steady_clock::time_point s_mini_amiibo_since;
++static std::atomic<int> s_mini_amiibo_state{kMiniAmiiboNone};
++
++// hold_ms 0: on the reader until retro_mini_amiibo_remove.
++extern "C" RETRO_API void retro_mini_amiibo_tap(const char* path, unsigned hold_ms, int owner)
++{
++	if (!path || !*path)
++		return;
++	std::lock_guard<std::mutex> lock(s_mini_amiibo_mutex);
++	s_mini_amiibo_path = path;
++	s_mini_amiibo_hold = hold_ms ? (uint32)hold_ms : 0xFFFFFFFFu;
++	s_mini_amiibo_owner = owner != 0;
++	s_mini_amiibo_since = std::chrono::steady_clock::now();
++	s_mini_amiibo_state.store(kMiniAmiiboWaiting);
++}
++
++extern "C" RETRO_API void retro_mini_amiibo_remove(void)
++{
++	std::lock_guard<std::mutex> lock(s_mini_amiibo_mutex);
++	s_mini_amiibo_path.clear();
++	s_mini_amiibo_remove = true;
++}
++
++extern "C" RETRO_API int retro_mini_amiibo_state(void)
++{
++	return s_mini_amiibo_state.load();
++}
++
++static void mini_amiibo_reset()
++{
++	std::lock_guard<std::mutex> lock(s_mini_amiibo_mutex);
++	s_mini_amiibo_path.clear();
++	s_mini_amiibo_remove = false;
++	s_mini_amiibo_state.store(kMiniAmiiboNone);
++}
++
++static void mini_amiibo_process()
++{
++	std::lock_guard<std::mutex> lock(s_mini_amiibo_mutex);
++	if (s_mini_amiibo_remove)
++	{
++		// Asked for before a newer tap: that one still goes on, below.
++		s_mini_amiibo_remove = false;
++		if (CafeSystem::IsTitleRunning() && nnNfp_isInitialized())
++			nnNfp_removeAmiibo();
++		if (s_mini_amiibo_path.empty())
++			s_mini_amiibo_state.store(kMiniAmiiboRemoved);
++	}
++	if (s_mini_amiibo_path.empty())
++	{
++		if (s_mini_amiibo_state.load() == kMiniAmiiboOn && (!nnNfp_isInitialized() || !nnNfp_hasAmiibo()))
++			s_mini_amiibo_state.store(kMiniAmiiboDone);
++		return;
++	}
++	if (!CafeSystem::IsTitleRunning())
++		return;
++	const bool wanted = nnNfp_isInitialized() ? nnNfp_isDetecting() : nfc::NFCIsInit(0);
++	if (!wanted)
++	{
++		if (std::chrono::steady_clock::now() - s_mini_amiibo_since >= kAmiiboWaitForReader)
++		{
++			s_mini_amiibo_path.clear();
++			s_mini_amiibo_state.store(kMiniAmiiboNotWanted);
++		}
++		return;
++	}
++	nnNfp_setTouchDuration(s_mini_amiibo_hold);
++	nnNfp_setOwnerFallback(s_mini_amiibo_owner);
++	uint32 error = 0;
++	const bool ok = nfc::TouchTagFromFile(_utf8ToPath(s_mini_amiibo_path), &error);
++	libretro_log(RETRO_LOG_INFO, "amiibo (app): %s, error %u\n", ok ? "tapped" : "not tapped", ok ? 0u : (unsigned)error);
++	s_mini_amiibo_path.clear();
++	s_mini_amiibo_state.store(ok ? kMiniAmiiboOn : kMiniAmiiboFailed);
++}
++
+ static LibretroAmiiboButton libretro_parse_amiibo_button(const char* v)
+ {
+ 	if (!v)
+@@ -7222,6 +7315,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
+ 	s_game_path = game->path;
+ 	libretro_invalidate_amiibo_scan(); // read the amiibo folders afresh for this game
+ 	s_amiibo_last_restored = false; // its remembered amiibo is selected once it runs
++	mini_amiibo_reset();
+ 
+ 	// An update's or DLC's title.tmd is content to install, not to boot.
+ 	// Reading it decrypts it, and the crypto is otherwise set up only by
+@@ -8528,6 +8622,7 @@ RETRO_API void retro_run()
+ 
+ 	// An amiibo picked in the menu goes on the reader now, with the game running
+ 	libretro_process_amiibo_tap();
++	mini_amiibo_process();
+ 
+ 	if (s_convert_mode.load())
+ 	{
