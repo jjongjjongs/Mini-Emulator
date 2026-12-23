@@ -7,7 +7,7 @@ index 9cdf661..e8678f5 100644
  	}
  
 -#if defined(__ANDROID__)
-+	// Mini Emulator: the app has no amiibo menu, so storage and SD cards full of games are not
++	// Mini Emulator: the app keeps its own amiibo list, so storage and SD cards are not
 +	// searched for amiibo folders every time a game starts.
 +#if defined(__ANDROID__) && 0
  	// Internal storage, and every SD card or USB drive mounted under /storage

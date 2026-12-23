@@ -148,6 +148,15 @@ final class NativeGba {
     // height; a zero width hides one); stack 2 makes the output two TV heights tall.
     static native void setWiiuLayout(int stack, float[] tv, float[] pad);
 
+    // Wii U amiibo: holds a dump to the GamePad once the game looks for one (holdMs 0: until
+    // removed). States: 0 none, 1 waiting, 2 on, 3 time over, 4 unreadable, 5 removed, 6 the
+    // game never looked for one.
+    static native boolean wiiuAmiiboTap(String path, int holdMs, boolean owner);
+
+    static native void wiiuAmiiboRemove();
+
+    static native int wiiuAmiiboState();
+
     // Wii U internal resolution for the next game ("0.5x", "0.75x", "native", "1.5x").
     static native void setWiiuResolution(String value);
 

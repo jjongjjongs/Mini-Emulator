@@ -493,6 +493,10 @@ struct Core {
     std::atomic<bool> wiimmfiRunning{false};
     // Cemu (cores/patches/cemu-mini-layout.patch): where the TV and GamePad pictures go.
     void (*cemuSetLayout)(int, int, const float*, const float*) = nullptr;
+    // Cemu (cores/patches/cemu-mini-amiibo.patch): amiibo from the app's own list.
+    void (*cemuAmiiboTap)(const char*, unsigned, int) = nullptr;
+    void (*cemuAmiiboRemove)() = nullptr;
+    int (*cemuAmiiboState)() = nullptr;
     // PS Vita: text the game asks for (name entry …), typed on the phone (core patch).
     int (*vitaTextRequest)(char*, int, char*, int) = nullptr;
     void (*vitaTextAnswer)(const char*, int) = nullptr;
@@ -754,6 +758,9 @@ bool loadCoreSymbols(Core* core) {
     }
     if (core->coreId == "cemu") {
         core->cemuSetLayout = reinterpret_cast<void (*)(int, int, const float*, const float*)>(dlsym(lib, "retro_mini_set_layout"));
+        core->cemuAmiiboTap = reinterpret_cast<void (*)(const char*, unsigned, int)>(dlsym(lib, "retro_mini_amiibo_tap"));
+        core->cemuAmiiboRemove = reinterpret_cast<void (*)()>(dlsym(lib, "retro_mini_amiibo_remove"));
+        core->cemuAmiiboState = reinterpret_cast<int (*)()>(dlsym(lib, "retro_mini_amiibo_state"));
         applyWiiuLayout(core);
     }
     return loadSymbol(lib, core->retroSetEnvironment, "retro_set_environment") &&
@@ -5629,6 +5636,30 @@ JNIEXPORT void JNICALL Java_com_example_minigba_NativeGba_setWiiuLayout(JNIEnv* 
         if (pad != nullptr && env->GetArrayLength(pad) >= 4) env->GetFloatArrayRegion(pad, 0, 4, gWiiuPad);
     }
     applyWiiuLayout(gCore);
+}
+
+// Wii U amiibo: holds the dump at path to the GamePad once the game looks for one (holdMs 0:
+// until removed). False when the core has no such call.
+JNIEXPORT jboolean JNICALL Java_com_example_minigba_NativeGba_wiiuAmiiboTap(JNIEnv* env, jclass /*cls*/, jstring path, jint holdMs, jboolean owner) {
+    Core* core = gCore;
+    if (core == nullptr || core->cemuAmiiboTap == nullptr || path == nullptr) return JNI_FALSE;
+    const char* text = env->GetStringUTFChars(path, nullptr);
+    if (text == nullptr) return JNI_FALSE;
+    core->cemuAmiiboTap(text, static_cast<unsigned>(holdMs < 0 ? 0 : holdMs), owner == JNI_TRUE ? 1 : 0);
+    env->ReleaseStringUTFChars(path, text);
+    return JNI_TRUE;
+}
+
+JNIEXPORT void JNICALL Java_com_example_minigba_NativeGba_wiiuAmiiboRemove(JNIEnv* /*env*/, jclass /*cls*/) {
+    Core* core = gCore;
+    if (core != nullptr && core->cemuAmiiboRemove != nullptr) core->cemuAmiiboRemove();
+}
+
+// 0 none, 1 waiting for the game, 2 on the GamePad, 3 its time is over, 4 not a readable
+// amiibo, 5 removed, 6 the game never looked for one.
+JNIEXPORT jint JNICALL Java_com_example_minigba_NativeGba_wiiuAmiiboState(JNIEnv* /*env*/, jclass /*cls*/) {
+    Core* core = gCore;
+    return core != nullptr && core->cemuAmiiboState != nullptr ? core->cemuAmiiboState() : 0;
 }
 
 // Wii U internal resolution for the next game ("0.5x", "0.75x", "native", "1.5x").

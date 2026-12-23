@@ -37,8 +37,8 @@ for SUB in dependencies/ZArchive dependencies/Vulkan-Headers dependencies/imgui 
     git -C "$DIR" submodule update -q --init --depth 1 "$SUB" || git -C "$DIR" submodule update -q --init "$SUB"
 done
 # Local fixes (cores/patches/cemu-*.patch, in name order): mini-layout (the app's GamePad
-# window), mini-no-amiibo-scan (no search of the storage for amiibo folders at every start: the
-# app has no amiibo menu). (mini-vpad-trigger, 0.0.372: the GamePad's trig / release, stick-direction bits and
+# window), mini-amiibo (tapping an amiibo from the app's own list), mini-no-amiibo-scan (no
+# search of the storage for amiibo folders at every start: the app hands over the files). (mini-vpad-trigger, 0.0.372: the GamePad's trig / release, stick-direction bits and
 # button repeat in libretro mode; upstream since 2026-12-16 (#43), dropped in 0.0.450.)
 for PATCH in "$HERE"/patches/cemu-*.patch; do
     [ -e "$PATCH" ] || continue

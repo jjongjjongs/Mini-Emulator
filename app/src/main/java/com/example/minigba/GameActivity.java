@@ -2487,7 +2487,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static boolean isLayoutControl(View view) {
         return view instanceof TouchButton || view instanceof DPadView || view instanceof AnalogStickView
                 || view instanceof ArcadeJoystickView || view instanceof SpeedButtonView || view instanceof RewindButtonView
-                || view instanceof WiiuPadWindowView || view instanceof VmuScreenView
+                || view instanceof WiiuPadWindowView || view instanceof VmuScreenView || view instanceof AmiiboButtonView
                 || (view instanceof DosControls.Item && ((DosControls.Item) view).itemKey() != null);
     }
 
@@ -6594,6 +6594,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (requestCode == REQUEST_CHEAT_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
             importCheatFile(data.getData());
         }
+        if (requestCode == REQUEST_AMIIBO && resultCode == RESULT_OK && data != null) {
+            importAmiibo(data);
+        }
         if (requestCode == REQUEST_MSX_BIOS && resultCode == RESULT_OK && data != null) {
             importMsxBios(data);
         }
@@ -7826,33 +7829,37 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 }).show();
     }
 
+    // Copies a file to 다운로드/Mini Emulator/<folder> (Android 10+; the app's own folder on
+    // older phones); says where it went.
+    private String exportToDownloads(File file, String folderName, String name) throws java.io.IOException {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+            values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream");
+            values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/" + MainActivity.DOWNLOAD_FOLDER + "/" + folderName + "/");
+            android.net.Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) throw new java.io.IOException("다운로드 폴더에 파일을 만들 수 없어요");
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(uri); java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                if (out == null) throw new java.io.IOException("파일을 열 수 없어요");
+                byte[] buffer = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+            }
+            return "다운로드 › " + MainActivity.DOWNLOAD_FOLDER + " › " + folderName + " › " + name;
+        }
+        File folder = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
+        if (folder == null || (!folder.isDirectory() && !folder.mkdirs())) throw new java.io.IOException("외부 저장 폴더를 쓸 수 없어요");
+        File target = new File(folder, name);
+        PhotoBackground.copy(file, target);
+        return target.getAbsolutePath();
+    }
+
     // Copies a state to 다운로드/Mini Emulator/세이브 (Android 10+) as "<game> <slot>.state".
     private void exportSave(File save) {
         String base = (this.gameTitle + " " + describeSave(save)).replaceAll("[\\\\/:*?\"<>|]", "_").trim();
         String name = base + ".state";
         try {
-            String where;
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                android.content.ContentValues values = new android.content.ContentValues();
-                values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
-                values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream");
-                values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/" + MainActivity.DOWNLOAD_FOLDER + "/세이브/");
-                android.net.Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                if (uri == null) throw new java.io.IOException("다운로드 폴더에 파일을 만들 수 없어요");
-                try (java.io.OutputStream out = getContentResolver().openOutputStream(uri); java.io.FileInputStream in = new java.io.FileInputStream(save)) {
-                    if (out == null) throw new java.io.IOException("파일을 열 수 없어요");
-                    byte[] buffer = new byte[64 * 1024];
-                    int n;
-                    while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-                }
-                where = "다운로드 › " + MainActivity.DOWNLOAD_FOLDER + " › 세이브 › " + name;
-            } else {
-                File folder = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS);
-                if (folder == null || (!folder.isDirectory() && !folder.mkdirs())) throw new java.io.IOException("외부 저장 폴더를 쓸 수 없어요");
-                File target = new File(folder, name);
-                PhotoBackground.copy(save, target);
-                where = target.getAbsolutePath();
-            }
+            String where = exportToDownloads(save, "세이브", name);
             Toast.makeText(this, "내보냈어요: " + where + "\n같은 게임의 불러오기 › 파일에서 로 되돌릴 수 있어요.", Toast.LENGTH_LONG).show();
         } catch (java.io.IOException | RuntimeException e) {
             Toast.makeText(this, "내보내지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -8719,7 +8726,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 case 1: addPerfTabRows(content, dialog); break;
                 case 2: addScreenTabRows(content, refresh); break;
                 case 3: addControlTabRows(content, refresh); break;
-                default: addDeviceTabRows(content, dialog); break;
+                default: addDeviceTabRows(content, dialog); this.deviceTabRefresh = refresh; break;
             }
         };
         for (int k = 0; k < tabs.size(); k++) {
@@ -9231,6 +9238,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (isWiiU()) {
             panel.addView(createWiiuViewRow(dialog), tabRowParams(panel));
             panel.addView(createWiiuResolutionRow(dialog), tabRowParams(panel));
+            panel.addView(createSettingRow(RoundIconView.AMIIBO, AMIIBO_RED, "amiibo", amiiboSummary(), view -> openAmiiboWindow(dialog)), tabRowParams(panel));
             TextView note = new TextView(this);
             note.setText("Wii U는 엔진이 장면을 저장하지 못해서 이어하기 · 되감기 · 세이브 슬롯이 없어요. 게임 안에서 저장해 주세요.\n"
                     + "가로 화면의 게임패드 작은 창은 '버튼 배치 편집'에서 옮기고 크기를 바꿀 수 있어요.");
@@ -11912,6 +11920,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         FrameLayout.LayoutParams switchParams = new FrameLayout.LayoutParams(dp(84), dp(30), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         switchParams.setMargins(0, 0, 0, dp(20));
         frameLayout.addView(createWiiuSwitchButton(), switchParams);
+        this.amiiboButton = null;
+        if (amiiboButtonOn()) {
+            // Right of "화면 전환", under the right stick.
+            AmiiboButtonView amiiboKey = createAmiiboButton();
+            amiiboKey.setTranslationX(dp(80));
+            FrameLayout.LayoutParams amiiboParams = new FrameLayout.LayoutParams(dp(64), dp(30), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            amiiboParams.setMargins(0, 0, 0, dp(20));
+            frameLayout.addView(amiiboKey, amiiboParams);
+        }
     }
 
     // Landscape, in the columns beside the TV picture: ZL L / R ZR at the top, the left stick
@@ -11941,6 +11958,641 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         FrameLayout.LayoutParams switchParams = new FrameLayout.LayoutParams(dp(80), dp(30), Gravity.BOTTOM | Gravity.START);
         switchParams.setMargins(dp(66), 0, 0, dp(12));
         frameLayout.addView(createWiiuSwitchButton(), switchParams);
+        this.amiiboButton = null;
+        if (amiiboButtonOn()) {
+            // Above −, left of the D-pad, clear of the TV picture.
+            FrameLayout.LayoutParams amiiboParams = new FrameLayout.LayoutParams(dp(54), dp(30), Gravity.BOTTOM | Gravity.START);
+            amiiboParams.setMargins(dp(3), 0, 0, dp(50));
+            frameLayout.addView(createAmiiboButton(), amiiboParams);
+        }
+    }
+
+    // ---- Wii U amiibo (0.0.455): the player's own dumps, held to the GamePad by the engine
+    // (cores/patches/cemu-mini-amiibo.patch) without restarting the game ----
+    private static final int REQUEST_AMIIBO = 3113;
+    private static final int AMIIBO_RED = RoundIconView.COLOR_AMIIBO;
+    private static final int[] AMIIBO_HOLD = {500, 1500, 5000, 0};
+    private static final String[] AMIIBO_HOLD_NAMES = {"0.5초", "1.5초", "5초", "뗄 때까지"};
+    private WiiuAmiibo amiiboStore;
+    private android.app.Dialog amiiboWindow;
+    // The pause menu under the window; null when the button on the pad opened it.
+    private android.app.Dialog amiiboMenu;
+    private AmiiboButtonView amiiboButton;
+    private View amiiboPill;
+    private Runnable deviceTabRefresh;
+    private String amiiboTapped;
+    private int amiiboSeen;
+    private int amiiboPollId;
+
+    private WiiuAmiibo amiibo() {
+        if (this.amiiboStore == null) {
+            this.amiiboStore = new WiiuAmiibo(new File(getFilesDir(), "wiiu_amiibo"));
+        }
+        return this.amiiboStore;
+    }
+
+    // The one picked for this game; the first of the list until one is.
+    private String amiiboPick() {
+        java.util.List<String> names = amiibo().names();
+        String name = MainActivity.sharedSettings(this).getString("amiibo_pick:" + this.saveBaseName, "");
+        return names.contains(name) ? name : names.isEmpty() ? null : names.get(0);
+    }
+
+    private void setAmiiboPick(String name) {
+        MainActivity.sharedSettings(this).edit().putString("amiibo_pick:" + this.saveBaseName, name).apply();
+    }
+
+    private int amiiboHold() {
+        int value = MainActivity.sharedSettings(this).getInt("amiibo_hold:" + this.saveBaseName, 1500);
+        for (int k : AMIIBO_HOLD) {
+            if (k == value) return value;
+        }
+        return 1500;
+    }
+
+    private boolean amiiboOwner() {
+        return MainActivity.sharedSettings(this).getBoolean("amiibo_owner", true);
+    }
+
+    private boolean amiiboButtonOn() {
+        return MainActivity.sharedSettings(this).getBoolean("amiibo_button", false);
+    }
+
+    // On the GamePad until it is taken off.
+    private boolean amiiboStays() {
+        return amiiboHold() == 0 && NativeGba.wiiuAmiiboState() == 2;
+    }
+
+    private String amiiboSummary() {
+        String pick = amiiboPick();
+        if (pick == null) return "없음";
+        int more = amiibo().names().size() - 1;
+        String shown = pick.length() > 8 ? pick.substring(0, 8) + "…" : pick;
+        return more > 0 ? shown + " 외 " + more + "개" : shown;
+    }
+
+    private void openAmiiboWindow(android.app.Dialog menu) {
+        if (this.amiiboWindow != null && this.amiiboWindow.isShowing()) {
+            return;
+        }
+        this.amiiboMenu = menu;
+        if (menu == null) {
+            this.holdPause = true;
+            long handle = this.nativeHandle;
+            if (handle != 0) {
+                NativeGba.pause(handle, true);
+            }
+        }
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(1);
+        this.amiiboWindow = dialog;
+        dialog.setOnDismissListener(d -> {
+            this.amiiboWindow = null;
+            if (menu != null && menu.isShowing() && this.deviceTabRefresh != null) {
+                this.deviceTabRefresh.run();
+            }
+            if (menu == null) {
+                this.holdPause = false;
+                resumeUnlessExiting();
+            }
+        });
+        fillAmiiboWindow();
+        dialog.show();
+    }
+
+    // Draws the window again after something in it changed; the list keeps its place.
+    private void fillAmiiboWindow() {
+        final android.app.Dialog dialog = this.amiiboWindow;
+        if (dialog == null) {
+            return;
+        }
+        final java.util.List<String> names = amiibo().names();
+        final String pick = amiiboPick();
+        boolean wide = ShortScreen.twoColumns(this);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(new RoundIconView(this, RoundIconView.AMIIBO, AMIIBO_RED), new LinearLayout.LayoutParams(dp(36), dp(36)));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.addView(sheetText("amiibo", 17.0f, Color.rgb(31, 41, 51), true));
+        titles.addView(sheetText("골라서 게임패드에 대요 · 게임은 안 꺼져요", 12.0f, Color.rgb(107, 114, 128), false));
+        LinearLayout.LayoutParams titlesParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
+        titlesParams.setMargins(dp(10), 0, 0, 0);
+        header.addView(titles, titlesParams);
+        panel.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        TextView add = dialogButton("＋ 파일 추가 (.bin · zip)", Color.rgb(241, 242, 244), Color.rgb(55, 65, 81));
+        add.setTextSize(13.5f);
+        add.setOnClickListener(view -> pickAmiiboFiles());
+
+        if (names.isEmpty()) {
+            TextView none = sheetText("아직 amiibo가 없어요\n가지고 있는 amiibo를 직접 읽어 만든 .bin 파일(540바이트)이나, 그것이 든 zip을 넣어 주세요. 앱에는 amiibo 파일이 들어 있지 않아요.",
+                    12.5f, Color.rgb(159, 18, 57), false);
+            none.setLineSpacing(0, 1.2f);
+            none.setPadding(dp(12), dp(10), dp(12), dp(10));
+            none.setBackground(roundRect(Color.rgb(255, 241, 242), dp(13)));
+            list.addView(none, new LinearLayout.LayoutParams(-1, -2));
+            TextView copies = sheetText("넣은 파일은 앱 안에 복사해서 써요. 게임이 기록을 남겨도 원본 파일은 그대로예요.", 12.5f, Color.rgb(7, 89, 133), false);
+            copies.setLineSpacing(0, 1.2f);
+            copies.setPadding(dp(12), dp(10), dp(12), dp(10));
+            copies.setBackground(roundRect(Color.rgb(224, 242, 254), dp(13)));
+            list.addView(copies, marginTop(-1, -2, 8));
+        } else {
+            String last = MainActivity.sharedSettings(this).getString("amiibo_last:" + this.saveBaseName, "");
+            java.util.Set<String> used = MainActivity.sharedSettings(this).getStringSet("amiibo_used", new java.util.HashSet<>());
+            for (int k = 0; k < names.size(); k++) {
+                String name = names.get(k);
+                String note = (name.equals(last) ? "지난번에 쓴 것" : used.contains(name) ? "쓴 적 있음" : "아직 안 씀")
+                        + (amiibo().written(name) ? " · 게임 기록 있음" : "");
+                list.addView(amiiboRow(name, note, name.equals(pick)), marginTop(-1, -2, k == 0 ? 0 : 7));
+            }
+        }
+
+        LinearLayout settings = new LinearLayout(this);
+        settings.setOrientation(LinearLayout.VERTICAL);
+        settings.addView(sheetText("대고 있는 시간 (이 게임)", 12.0f, Color.rgb(75, 85, 99), true));
+        LinearLayout chips = new LinearLayout(this);
+        for (int k = 0; k < AMIIBO_HOLD.length; k++) {
+            final int value = AMIIBO_HOLD[k];
+            boolean on = value == amiiboHold();
+            TextView chip = sheetText(AMIIBO_HOLD_NAMES[k], 12.0f, on ? Color.WHITE : Color.rgb(55, 65, 81), true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setBackground(roundRect(on ? AMIIBO_RED : Color.rgb(241, 243, 245), dp(10)));
+            chip.setOnClickListener(view -> {
+                MainActivity.sharedSettings(this).edit().putInt("amiibo_hold:" + this.saveBaseName, value).apply();
+                fillAmiiboWindow();
+            });
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(0, dp(34), k == 3 ? 1.35f : 1.0f);
+            chipParams.setMargins(k == 0 ? 0 : dp(5), 0, 0, 0);
+            chips.addView(chip, chipParams);
+        }
+        settings.addView(chips, marginTop(-1, -2, 6));
+        settings.addView(amiiboToggle("주인 없는 amiibo에 내 Mii 넣기", amiiboOwner(), on ->
+                MainActivity.sharedSettings(this).edit().putBoolean("amiibo_owner", on).apply()), marginTop(-1, dp(44), 8));
+        settings.addView(amiiboToggle("게임 화면에 amiibo 버튼", amiiboButtonOn(), this::setAmiiboButton), marginTop(-1, dp(44), 7));
+
+        LinearLayout buttons = new LinearLayout(this);
+        TextView close = dialogButton("닫기", Color.rgb(241, 242, 244), Color.rgb(75, 85, 99));
+        close.setOnClickListener(view -> dialog.dismiss());
+        buttons.addView(close, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
+        boolean stays = amiiboStays();
+        TextView act = dialogButton(names.isEmpty() ? "파일 추가" : stays ? "게임패드에서 떼기" : "게임패드에 대기", AMIIBO_RED, Color.WHITE);
+        act.setOnClickListener(view -> {
+            if (names.isEmpty()) {
+                pickAmiiboFiles();
+                return;
+            }
+            android.app.Dialog menu = this.amiiboMenu;
+            dialog.dismiss();
+            if (menu != null) {
+                menu.dismiss();
+            }
+            if (stays) {
+                removeAmiibo();
+            } else {
+                tapAmiibo(pick);
+            }
+        });
+        LinearLayout.LayoutParams actParams = new LinearLayout.LayoutParams(0, dp(48), 1.7f);
+        actParams.setMargins(dp(8), 0, 0, 0);
+        buttons.addView(act, actParams);
+        buttons.setLayoutParams(marginTop(-1, -2, 12));
+
+        android.graphics.drawable.GradientDrawable card = roundRect(Color.WHITE, dp(24));
+        if (wide) {
+            if (!names.isEmpty()) {
+                panel.addView(settings, marginTop(-1, -2, 12));
+                list.addView(add, marginTop(-1, dp(42), 8));
+            }
+            ShortScreen.showColumns(dialog, ShortScreen.leftWithBottom(this, panel, buttons), list, card, 300);
+            return;
+        }
+        panel.setPadding(dp(16), dp(18), dp(16), dp(16));
+        panel.setBackground(card);
+        if (names.isEmpty()) {
+            panel.addView(list, marginTop(-1, -2, 12));
+        } else {
+            // The list takes at most the room the rest leaves, and scrolls inside.
+            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+            android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+            scroll.addView(list);
+            list.measure(View.MeasureSpec.makeMeasureSpec(Math.min(metrics.widthPixels - dp(40), dp(380)) - dp(32), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int room = Math.max(dp(130), metrics.heightPixels - dp(470));
+            panel.addView(scroll, marginTop(-1, Math.min(list.getMeasuredHeight(), room), 12));
+            int index = names.indexOf(pick);
+            scroll.post(() -> {
+                View row = index >= 0 ? list.getChildAt(index) : null;
+                if (row != null && row.getBottom() > scroll.getHeight()) {
+                    scroll.scrollTo(0, row.getBottom() - scroll.getHeight());
+                }
+            });
+            panel.addView(add, marginTop(-1, dp(42), 8));
+            panel.addView(settings, marginTop(-1, -2, 12));
+        }
+        panel.addView(buttons);
+        android.widget.ScrollView outer = new android.widget.ScrollView(this);
+        outer.setVerticalScrollBarEnabled(false);
+        outer.addView(panel);
+        dialog.setContentView(outer);
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(40), dp(380)), -2);
+        }
+    }
+
+    private View amiiboRow(String name, String note, boolean on) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(11), dp(9), dp(12), dp(9));
+        android.graphics.drawable.GradientDrawable background = roundRect(on ? Color.rgb(255, 241, 242) : Color.rgb(246, 247, 249), dp(13));
+        if (on) {
+            background.setStroke(dp(2), AMIIBO_RED);
+        }
+        row.setBackground(background);
+        row.addView(new RoundIconView(this, RoundIconView.AMIIBO, AMIIBO_RED), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView title = sheetText(name, 14.0f, Color.rgb(31, 41, 51), true);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(title);
+        texts.addView(sheetText(note, 11.5f, Color.rgb(107, 114, 128), false));
+        LinearLayout.LayoutParams textsParams = new LinearLayout.LayoutParams(0, -2, 1.0f);
+        textsParams.setMargins(dp(10), 0, dp(8), 0);
+        row.addView(texts, textsParams);
+        View dot = new View(this);
+        android.graphics.drawable.GradientDrawable ring = new android.graphics.drawable.GradientDrawable();
+        ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        ring.setStroke(dp(2), Theme.line(on ? AMIIBO_RED : Color.rgb(201, 206, 214)));
+        ring.setColor(Theme.bg(Color.WHITE));
+        dot.setBackground(on ? new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{ring, innerDot(AMIIBO_RED)}) : ring);
+        row.addView(dot, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        row.setOnClickListener(view -> {
+            setAmiiboPick(name);
+            fillAmiiboWindow();
+        });
+        row.setOnLongClickListener(view -> {
+            showAmiiboActions(name);
+            return true;
+        });
+        return row;
+    }
+
+    private interface OnSwitch {
+        void onSwitch(boolean on);
+    }
+
+    private View amiiboToggle(String name, boolean on, OnSwitch listener) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), 0, dp(12), 0);
+        row.setBackground(roundRect(Color.rgb(246, 247, 249), dp(13)));
+        TextView label = sheetText(name, 13.0f, Color.rgb(31, 41, 51), true);
+        label.setMaxLines(2);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        ToggleView toggle = new ToggleView(this, AMIIBO_RED);
+        toggle.setOn(on);
+        row.addView(toggle, new LinearLayout.LayoutParams(dp(42), dp(24)));
+        final boolean[] state = {on};
+        row.setOnClickListener(view -> {
+            state[0] = !state[0];
+            toggle.setOn(state[0]);
+            listener.onSwitch(state[0]);
+        });
+        return row;
+    }
+
+    // Held down in the list: rename, put back, export, delete.
+    private void showAmiiboActions(String name) {
+        boolean written = amiibo().written(name);
+        String[] actions = written ? new String[]{"이름 바꾸기", "처음 넣은 상태로 되돌리기 (게임이 쓴 기록 지움)", "파일로 내보내기", "목록에서 지우기"}
+                : new String[]{"이름 바꾸기", "파일로 내보내기", "목록에서 지우기"};
+        new AppDialog.Builder(this).setTitle(name).setItems(actions, (d, which) -> {
+            int action = !written && which > 0 ? which + 1 : which;
+            if (action != 2 && !amiiboFree(name)) {
+                return;
+            }
+            if (action == 0) {
+                renameAmiibo(name);
+            } else if (action == 1) {
+                new AppDialog.Builder(this).setTitle("처음 넣은 상태로 되돌릴까요?")
+                        .setMessage(name + "에 게임이 남긴 기록이 지워져요. 되살릴 수 없어요.")
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("되돌리기", (d2, w2) -> {
+                            try {
+                                amiibo().restore(name);
+                                Toast.makeText(this, "처음 넣은 상태로 되돌렸어요", Toast.LENGTH_SHORT).show();
+                            } catch (java.io.IOException e) {
+                                Toast.makeText(this, "되돌리지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                            }
+                            fillAmiiboWindow();
+                        }).show();
+            } else if (action == 2) {
+                exportAmiibo(name);
+            } else {
+                new AppDialog.Builder(this).setTitle(name + " 지우기")
+                        .setMessage("앱 안의 복사본을 지워요. 게임이 남긴 기록도 같이 지워지고, 처음에 고른 원본 파일은 그대로예요.")
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("지우기", (d2, w2) -> {
+                            amiibo().delete(name);
+                            moveAmiiboName(name, null);
+                            fillAmiiboWindow();
+                        }).show();
+            }
+        }).setNegativeButton("닫기", null).show();
+    }
+
+    // Whether the file can be changed: not while it is on the GamePad, where the game may write
+    // to it. A tap still waiting for the game is called off.
+    private boolean amiiboFree(String name) {
+        if (!name.equals(this.amiiboTapped)) {
+            return true;
+        }
+        int state = NativeGba.wiiuAmiiboState();
+        if (state == 1) {
+            NativeGba.wiiuAmiiboRemove();
+        }
+        if (state != 2) {
+            return true;
+        }
+        Toast.makeText(this, "지금 게임패드에 대고 있어요. 게임을 계속해서 떼고 나서 해 주세요.", Toast.LENGTH_LONG).show();
+        return false;
+    }
+
+    private void renameAmiibo(String name) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setText(name);
+        input.setSingleLine(true);
+        input.setSelection(input.getText().length());
+        new AppDialog.Builder(this).setTitle("이름 바꾸기").setView(input)
+                .setNegativeButton("취소", null)
+                .setPositiveButton("저장", (d, w) -> {
+                    if (input.getText().toString().trim().isEmpty()) {
+                        return;
+                    }
+                    String now = amiibo().rename(name, input.getText().toString());
+                    if (now == null) {
+                        Toast.makeText(this, "이름을 바꾸지 못했어요", Toast.LENGTH_SHORT).show();
+                    } else if (!now.equals(name)) {
+                        moveAmiiboName(name, now);
+                    }
+                    fillAmiiboWindow();
+                }).show();
+    }
+
+    // Every game's pick and last one follow a renamed amiibo, and forget a deleted one.
+    private void moveAmiiboName(String from, String to) {
+        android.content.SharedPreferences prefs = MainActivity.sharedSettings(this);
+        android.content.SharedPreferences.Editor editor = prefs.edit();
+        for (java.util.Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            String key = entry.getKey();
+            if ((key.startsWith("amiibo_pick:") || key.startsWith("amiibo_last:")) && from.equals(entry.getValue())) {
+                if (to == null) editor.remove(key);
+                else editor.putString(key, to);
+            }
+        }
+        java.util.Set<String> used = new java.util.HashSet<>(prefs.getStringSet("amiibo_used", new java.util.HashSet<>()));
+        if (used.remove(from)) {
+            if (to != null) used.add(to);
+            editor.putStringSet("amiibo_used", used);
+        }
+        editor.apply();
+        if (from.equals(this.amiiboTapped)) {
+            this.amiiboTapped = to;
+        }
+    }
+
+    private void exportAmiibo(String name) {
+        try {
+            String where = exportToDownloads(amiibo().file(name), "amiibo", name + ".bin");
+            Toast.makeText(this, "내보냈어요: " + where, Toast.LENGTH_LONG).show();
+        } catch (java.io.IOException | RuntimeException e) {
+            Toast.makeText(this, "내보내지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void pickAmiiboFiles() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(intent, REQUEST_AMIIBO);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "파일을 고를 앱이 없어요.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void importAmiibo(Intent data) {
+        final java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
+        android.content.ClipData clip = data.getClipData();
+        if (clip != null) {
+            for (int k = 0; k < clip.getItemCount(); k++) uris.add(clip.getItemAt(k).getUri());
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+        final WiiuAmiibo store = amiibo();
+        new Thread(() -> {
+            java.util.List<String> added = new java.util.ArrayList<>();
+            int already = 0;
+            int refused = 0;
+            String error = null;
+            for (android.net.Uri uri : uris) {
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new java.io.IOException("파일을 열 수 없어요");
+                    WiiuAmiibo.Result result = store.add(cheatFileName(uri), in);
+                    added.addAll(result.added);
+                    already += result.already;
+                    refused += result.refused;
+                } catch (java.io.IOException | RuntimeException e) {
+                    error = e.getMessage();
+                }
+            }
+            StringBuilder text = new StringBuilder();
+            if (!added.isEmpty()) text.append("amiibo ").append(added.size()).append("개를 넣었어요");
+            if (already > 0) text.append(text.length() > 0 ? "\n" : "").append(already).append("개는 이미 있어요");
+            if (refused > 0) text.append(text.length() > 0 ? "\n" : "").append(refused).append("개는 amiibo 파일이 아니에요");
+            if (error != null) text.append(text.length() > 0 ? "\n" : "").append("읽지 못한 파일이 있어요: ").append(error);
+            if (text.length() == 0) text.append("amiibo 파일(.bin)이 없어요");
+            runOnUiThread(() -> {
+                if (this.destroyed) return;
+                if (!added.isEmpty()) setAmiiboPick(added.get(0));
+                Toast.makeText(this, text.toString(), Toast.LENGTH_LONG).show();
+                fillAmiiboWindow();
+            });
+        }, "amiibo-import").start();
+    }
+
+    private AmiiboButtonView createAmiiboButton() {
+        AmiiboButtonView button = new AmiiboButtonView(this);
+        button.setText(amiiboStays() ? "떼기" : "amiibo");
+        button.setTextSize(11.0f);
+        button.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        button.setTextColor(Color.WHITE);
+        button.setGravity(Gravity.CENTER);
+        button.setBackground(roundRect(Color.argb(225, 190, 18, 60), dp(15)));
+        button.setOnClickListener(view -> {
+            String pick = amiiboPick();
+            if (amiiboStays()) {
+                removeAmiibo();
+            } else if (pick == null) {
+                openAmiiboWindow(null);
+            } else {
+                tapAmiibo(pick);
+            }
+        });
+        button.setOnLongClickListener(view -> {
+            openAmiiboWindow(null);
+            return true;
+        });
+        this.amiiboButton = button;
+        return button;
+    }
+
+    private void setAmiiboButton(boolean on) {
+        MainActivity.sharedSettings(this).edit().putBoolean("amiibo_button", on).putBoolean("amiibo_button_asked", true).apply();
+        this.amiiboButton = null;
+        rebuildContent();
+    }
+
+    private void tapAmiibo(String name) {
+        File file = amiibo().file(name);
+        if (this.nativeHandle == 0 || !file.isFile()) {
+            showAmiiboPill("대지 못했어요 · 파일이 없어요", Color.rgb(185, 28, 28));
+            return;
+        }
+        setAmiiboPick(name);
+        if (!NativeGba.wiiuAmiiboTap(file.getAbsolutePath(), amiiboHold(), amiiboOwner())) {
+            showAmiiboPill("이 엔진에서는 amiibo를 댈 수 없어요", Color.rgb(185, 28, 28));
+            return;
+        }
+        this.amiiboTapped = name;
+        this.amiiboSeen = 0;
+        followAmiibo();
+    }
+
+    private void removeAmiibo() {
+        this.amiiboSeen = NativeGba.wiiuAmiiboState();
+        NativeGba.wiiuAmiiboRemove();
+        followAmiibo();
+    }
+
+    // Tells what became of a tap, from the engine's own account of it.
+    private void followAmiibo() {
+        final int id = ++this.amiiboPollId;
+        final View root = getWindow().getDecorView();
+        final Runnable[] poll = new Runnable[1];
+        poll[0] = () -> {
+            if (this.destroyed || id != this.amiiboPollId || this.nativeHandle == 0) {
+                return;
+            }
+            int state = NativeGba.wiiuAmiiboState();
+            if (state != this.amiiboSeen) {
+                this.amiiboSeen = state;
+                onAmiiboState(state);
+            }
+            if (state == 1 || state == 2) {
+                root.postDelayed(poll[0], 200);
+            }
+        };
+        root.postDelayed(poll[0], 200);
+    }
+
+    private void onAmiiboState(int state) {
+        String name = this.amiiboTapped == null ? "amiibo" : this.amiiboTapped;
+        if (this.amiiboButton != null) {
+            this.amiiboButton.setText(amiiboStays() ? "떼기" : "amiibo");
+        }
+        if (state == 1) {
+            showAmiiboPill("게임이 amiibo를 찾으면 대 드릴게요 · " + name, Color.rgb(180, 83, 9));
+        } else if (state == 2) {
+            showAmiiboPill("amiibo를 댔어요 · " + name, AMIIBO_RED);
+            android.content.SharedPreferences prefs = MainActivity.sharedSettings(this);
+            java.util.Set<String> used = new java.util.HashSet<>(prefs.getStringSet("amiibo_used", new java.util.HashSet<>()));
+            used.add(name);
+            prefs.edit().putString("amiibo_last:" + this.saveBaseName, name).putStringSet("amiibo_used", used).apply();
+            if (!amiiboButtonOn() && !prefs.getBoolean("amiibo_button_asked", false)) {
+                offerAmiiboButton();
+            }
+        } else if (state == 4) {
+            showAmiiboPill("대지 못했어요 · 읽을 수 없는 파일이에요", Color.rgb(185, 28, 28));
+        } else if (state == 5) {
+            showAmiiboPill("amiibo를 뗐어요", Color.rgb(55, 65, 81));
+        } else if (state == 6) {
+            showAmiiboPill("대지 못했어요 · 게임이 amiibo를 찾지 않아요", Color.rgb(185, 28, 28));
+        }
+    }
+
+    // A line at the top of the screen for a moment, above the picture in portrait; touches
+    // go through it to what is under it.
+    private void showAmiiboPill(String text, int color) {
+        hideAmiiboPill();
+        TextView pill = sheetText(text, 12.0f, Color.WHITE, true);
+        pill.setTextColor(Color.WHITE);
+        pill.setSingleLine(true);
+        pill.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        pill.setPadding(dp(14), dp(5), dp(14), dp(5));
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadius(dp(14));
+        pill.setBackground(background);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        params.setMargins(dp(12), dp(4), dp(12), 0);
+        addContentView(pill, params);
+        this.amiiboPill = pill;
+        pill.postDelayed(() -> {
+            if (this.amiiboPill == pill) hideAmiiboPill();
+        }, 2500);
+    }
+
+    private void hideAmiiboPill() {
+        View pill = this.amiiboPill;
+        this.amiiboPill = null;
+        if (pill != null && pill.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) pill.getParent()).removeView(pill);
+        }
+    }
+
+    // After the first amiibo a game took: whether the button should stay on the pad. A strip
+    // that goes by itself, so the game isn't stopped while it reads the figure.
+    private void offerAmiiboButton() {
+        MainActivity.sharedSettings(this).edit().putBoolean("amiibo_button_asked", true).apply();
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(14), dp(9), dp(10), dp(9));
+        bar.setBackground(roundRect(Color.rgb(255, 241, 242), dp(18)));
+        bar.setElevation(dp(8));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(sheetText("패드에 amiibo 버튼을 둘까요?", 13.0f, Color.rgb(159, 18, 57), true));
+        texts.addView(sheetText("메뉴를 열지 않고 바로 대요", 11.0f, Color.rgb(159, 18, 57), false));
+        bar.addView(texts, new LinearLayout.LayoutParams(0, -2, 1.0f));
+        TextView yes = sheetText("켜기", 12.5f, Color.WHITE, true);
+        yes.setTextColor(Color.WHITE);
+        yes.setPadding(dp(14), dp(8), dp(14), dp(8));
+        yes.setBackground(roundRect(AMIIBO_RED, dp(12)));
+        yes.setOnClickListener(view -> {
+            removeNotice(bar);
+            setAmiiboButton(true);
+        });
+        bar.addView(yes);
+        TextView no = sheetText("✕", 14.0f, Color.rgb(159, 18, 57), true);
+        no.setPadding(dp(12), dp(8), dp(6), dp(8));
+        no.setOnClickListener(view -> removeNotice(bar));
+        bar.addView(no);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(380)), -2,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        params.setMargins(0, 0, 0, dp(4));
+        addContentView(bar, params);
+        bar.postDelayed(() -> removeNotice(bar), 8000);
     }
 
     // DS, 3DS and Wii U: two screens stacked in portrait, the lower one touched with a finger

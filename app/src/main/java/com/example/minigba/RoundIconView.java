@@ -51,6 +51,7 @@ final class RoundIconView extends View {
     static final int WARN = 36;
     static final int ZIP = 37;
     static final int PS_HOME = 38;
+    static final int AMIIBO = 39;
 
     static final int COLOR_SAVE = Color.rgb(47, 128, 237);
     static final int COLOR_RESET = Color.rgb(242, 153, 74);
@@ -80,6 +81,7 @@ final class RoundIconView extends View {
     static final int COLOR_WIFI = Color.rgb(13, 148, 136);
     static final int COLOR_DS = Color.rgb(219, 39, 119);
     static final int COLOR_DLC = Color.rgb(14, 116, 144);
+    static final int COLOR_AMIIBO = Color.rgb(225, 29, 72);
     static final int COLOR_PS_HOME = Color.rgb(79, 70, 229);
 
     private final int icon;
@@ -541,6 +543,14 @@ final class RoundIconView extends View {
                 psLabel.setTextSize(8.6f);
                 psLabel.setFakeBoldText(true);
                 canvas.drawText("PS", 12, 15.1f, psLabel);
+                break;
+            case AMIIBO:
+                Paint figure = new Paint(Paint.ANTI_ALIAS_FLAG);
+                figure.setColor(Color.WHITE);
+                figure.setTextAlign(Paint.Align.CENTER);
+                figure.setTextSize(15f);
+                figure.setFakeBoldText(true);
+                canvas.drawText("A", 12, 17.3f, figure);
                 break;
             case PATCH:
                 // A page with a folded corner and a plus.
