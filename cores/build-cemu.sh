@@ -11,7 +11,7 @@
 set -euo pipefail
 
 CEMU_REPO=https://github.com/WizzardSK/cemu-libretro.git
-CEMU_COMMIT=e901dc58d3a0eb26cffc1d50c456cecd3cd0cddd  # 2026-12-16
+CEMU_COMMIT=a2c8664dd7710431222534cde3fb83cc348ee844  # 2026-12-22
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
@@ -37,7 +37,8 @@ for SUB in dependencies/ZArchive dependencies/Vulkan-Headers dependencies/imgui 
     git -C "$DIR" submodule update -q --init --depth 1 "$SUB" || git -C "$DIR" submodule update -q --init "$SUB"
 done
 # Local fixes (cores/patches/cemu-*.patch, in name order): mini-layout (the app's GamePad
-# window). (mini-vpad-trigger, 0.0.372: the GamePad's trig / release, stick-direction bits and
+# window), mini-no-amiibo-scan (no search of the storage for amiibo folders at every start: the
+# app has no amiibo menu). (mini-vpad-trigger, 0.0.372: the GamePad's trig / release, stick-direction bits and
 # button repeat in libretro mode; upstream since 2026-12-16 (#43), dropped in 0.0.450.)
 for PATCH in "$HERE"/patches/cemu-*.patch; do
     [ -e "$PATCH" ] || continue

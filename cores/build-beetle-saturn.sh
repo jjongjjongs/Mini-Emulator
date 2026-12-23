@@ -7,7 +7,7 @@
 set -euo pipefail
 
 BEETLE_REPO=https://github.com/libretro/beetle-saturn-libretro.git
-BEETLE_COMMIT=eaf2679fe7f9db149a13a0ecd751cf42b9c96e06   # 2026-12-14
+BEETLE_COMMIT=0094b49fc0c01acb6d6636506559ed6c7378ae1f   # 2026-12-17
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
