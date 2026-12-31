@@ -1,0 +1,24 @@
+diff --git a/src/libretro/CemuLibretro.cpp b/src/libretro/CemuLibretro.cpp
+index 9cdf661..e8678f5 100644
+--- a/src/libretro/CemuLibretro.cpp
++++ b/src/libretro/CemuLibretro.cpp
+@@ -2835,7 +2835,9 @@ static void libretro_collect_amiibo_locations()
+ 		}
+ 	}
+ 
+-#if defined(__ANDROID__)
++	// Mini Emulator: the app keeps its own amiibo list, so storage and SD cards are not
++	// searched for amiibo folders every time a game starts.
++#if defined(__ANDROID__) && 0
+ 	// Internal storage, and every SD card or USB drive mounted under /storage
+ 	search("/storage/emulated/0", "Internal storage");
+ 	for (auto it = fs::directory_iterator("/storage", fs::directory_options::skip_permission_denied, ec);
+@@ -2846,7 +2848,7 @@ static void libretro_collect_amiibo_locations()
+ 			continue;
+ 		search(it->path(), "SD card");
+ 	}
+-#else
++#elif !defined(__ANDROID__)
+ 	// The user's home folder and, elsewhere, nothing guessed at: a drive is
+ 	// added through amiibo_paths.txt
+ 	if (const char* home = getenv("HOME"); home && *home)
