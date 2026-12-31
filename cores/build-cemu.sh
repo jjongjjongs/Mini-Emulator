@@ -11,7 +11,7 @@
 set -euo pipefail
 
 CEMU_REPO=https://github.com/WizzardSK/cemu-libretro.git
-CEMU_COMMIT=a2c8664dd7710431222534cde3fb83cc348ee844  # 2026-12-22
+CEMU_COMMIT=36993c08bc45b10f6b09147a55e6259024c95085  # 2026-12-28
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
