@@ -6,7 +6,11 @@
 #   libarmsx3-core.so  the engine (dlopen()ed by the glue below)
 #   libarmsx3-jni.so   its JNI glue, bound to com.armsx3.core.ARMSX3 (app/src/main/java/com/armsx3/core)
 #   assets/Icons       pictures the engine's save-data list and dialogs draw with
-# The source for this exact build is tag 1.9.8.
+# The source for this exact build is tag 1.10.4.
+# (0.0.456: from 1.9.8 to 1.10.4; the glue's and the core's functions, the Java callbacks, NEEDED
+# and assets/Icons are the same. What 1.10.4 does for single games in its own app's Kotlin code and
+# canary_patches.yml (Skyrim's crash, freeze and red menu, Gran Turismo 5's SPU setting, Uncharted's
+# and Sonic Unleashed's patches on by default) is not in these two libraries and is not taken.)
 # (0.0.451: from 1.9.2 to 1.9.8; two functions more in the glue and the core, gameMusicEnded and
 # padReadCount, which this app doesn't call. The core also looks for com.armsx2.GameMusic, the
 # player for a game's custom soundtracks (cellMusic); without that class it keeps the silent
@@ -32,9 +36,9 @@
 # Usage: GH_TOKEN=... ./cores/fetch-armsx3.sh
 set -euo pipefail
 
-TAG=1.9.8
-APK=ARMSX3-1.9.8-a11-armv8.2-sdk29.apk
-SHA256=f56823db556080a07a052c236e9dcc1fade91b860eb2e0ea91639bc3e14271f9
+TAG=1.10.4
+APK=ARMSX3-1.10.4-a11-armv8.2-sdk29.apk
+SHA256=aa8abf25521dca95a9395bfc88f821094b70e1dde469148100e03fc00db13a33
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
