@@ -7,7 +7,7 @@
 set -euo pipefail
 
 FBNEO_REPO=https://github.com/libretro/FBNeo.git
-FBNEO_COMMIT=88e7f4a5966d1f5f6e9a6ea889c406dce7b3d4ab  # 2026-12-21
+FBNEO_COMMIT=94455a616aa6e3100cd8cad1da88d169c33bad49  # 2026-12-30
 MAME2003P_REPO=https://github.com/libretro/mame2003-plus-libretro.git
 MAME2003P_COMMIT=8cb8ba7eee86eab75f1a79e5f9f55f12594c5b5b  # 2026-12-15 (the next commit's metadata XML upload is cut short)
 
